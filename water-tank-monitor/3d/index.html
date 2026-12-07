@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>جهاز مراقبة الخزان</title>
+<meta name="claude:search" content="نموذج ثلاثي الأبعاد تفاعلي لجهاز ذكي يقيس مستوى الماء في خزان على السطح بحساس موجات صوتية وعدّادي تدفق ولوحة ESP32، مع محاكاة لوصول الماء والدوش والتسريب ورسائل تيليجرام. تدير الخزان وتغيّر حجمه من 1000 إلى 3000 لتر وتفتح صندوق الجهاز لترى القطع. تتضمن مخطط التوصيل وقائمة القطع وخطوات التركيب والكود الكامل. يشبه دليل تركيب منتج إلكتروني أو مشروع إنترنت الأشياء.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday-technical: a maker's installation sheet, calm and exact
+   IDEA the installation manual that ships in the box: one large rendered drawing of the rig, parts called out, then wiring and steps
+   PICTURE live 3D roof scene: tank, sensor, meters, device box; water level moves with the simulation, messages arrive beside it
+   COLOUR white ground, deep water blue band and water, warm concrete roof, one alarm red for leaks and low water
+   TYPE IBM Plex Sans Arabic 700 for titles, 400/500 for text
+   LAYOUT laptop: blue title band, then stage (2/3) + Telegram chat (1/3), controls under; phone: title, stage, readout, controls, chat */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1117);--ink:light-dark(#0e1a24,#e6edf2);--mute:light-dark(#566470,#97a6b2);--line:light-dark(#dfe5ea,#22303b);--panel:light-dark(#f3f6f9,#111a22);--water:light-dark(#0f62c9,#3b93ff);--band:light-dark(#0b4fa8,#0c2a4d);--alert:light-dark(#d92d20,#ff5d50);--sky1:light-dark(#d7e9f8,#0d1a28);--sky2:light-dark(#f6fafd,#142536);--chat:light-dark(#dfe8f0,#0f1922);--bub:light-dark(#ffffff,#1b2833)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Arabic",system-ui,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:700;line-height:1.1;letter-spacing:-.01em;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.2vw,46px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:18px;margin-bottom:6px}
+p{margin:0 0 12px}
+a{color:var(--water)}
+.wrap{max-width:1240px;margin:0 auto}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.top{background:var(--band);color:#fff;padding-block:clamp(22px,3vw,36px) clamp(18px,2.4vw,28px)}
+.top .wrap{display:flex;flex-wrap:wrap;gap:18px 32px;align-items:flex-end;justify-content:space-between}
+.top p{color:#d6e6fb;max-width:60ch;margin:10px 0 0}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:4px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.top .seg{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25)}
+.seg button,.btn{font:inherit;font-size:15px;min-height:44px;padding:0 14px;border-radius:9px;border:0;background:transparent;color:inherit;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--water);color:#fff}
+.top .seg button[aria-pressed=true]{background:#fff;color:var(--band)}
+.seg button:hover:not([aria-pressed=true]),.btn:hover{background:color-mix(in srgb,var(--water) 12%,transparent)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid color-mix(in srgb,var(--water) 60%,#fff);outline-offset:2px}
+.lab{font-size:13px;color:var(--mute);display:block;margin-bottom:4px}
+.top .lab{color:#b9d3f5}
+.stagewrap{background:var(--panel);padding:16px max(2vw,12px) 20px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;max-width:1240px;margin:0 auto}
+#stage{position:relative;height:clamp(420px,64vh,660px);border-radius:16px;overflow:hidden;background:linear-gradient(var(--sky1),var(--sky2) 70%);touch-action:none}
+#stage canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:15px}
+.tag{position:absolute;z-index:1;top:0;left:0;pointer-events:none;font-size:13px;font-weight:500;line-height:1.25;white-space:nowrap;padding:5px 9px;border-radius:8px;background:light-dark(rgba(255,255,255,.94),rgba(13,22,30,.92));color:var(--ink);border:1px solid var(--line);box-shadow:0 2px 6px rgba(0,0,0,.08);transform:translate(-50%,calc(-100% - 14px));transition:opacity .2s}
+.tag::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:12px;background:var(--ink);opacity:.55}
+.tag::before{content:"";position:absolute;left:calc(50% - 3px);top:calc(100% + 11px);width:7px;height:7px;border-radius:50%;background:var(--water);border:1.5px solid #fff}
+.tag.hot{background:var(--water);color:#fff;border-color:var(--water)}
+.readout{position:absolute;z-index:2;top:12px;right:12px;display:grid;gap:2px;padding:12px 14px;border-radius:14px;background:light-dark(#fff,#0c141c);border:1px solid var(--line);min-width:184px}
+.readout .pct{font-size:44px;font-weight:700;line-height:1;color:var(--water);font-variant-numeric:tabular-nums}
+.readout .lit{font-size:14px;color:var(--mute);margin-bottom:6px;white-space:nowrap}
+.meter{height:8px;border-radius:5px;background:var(--line);overflow:hidden;margin-bottom:8px}
+.meter i{display:block;height:100%;background:var(--water);transition:width .3s}
+.meter.low i{background:var(--alert)}
+.rr{display:flex;justify-content:space-between;gap:14px;font-size:14px;white-space:nowrap}
+.rr b{font-variant-numeric:tabular-nums;font-weight:600}
+.chip{margin-top:6px;font-size:13px;font-weight:600;color:var(--water)}
+.chip.al{color:var(--alert)}
+.hint{position:absolute;bottom:10px;left:12px;font-size:13px;color:var(--mute);pointer-events:none}
+.chat{display:flex;flex-direction:column;height:clamp(420px,64vh,660px);border-radius:16px;overflow:hidden;background:var(--chat);border:1px solid var(--line)}
+.chathead{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--bub);border-bottom:1px solid var(--line)}
+.ava{width:38px;height:38px;border-radius:50%;background:var(--water);display:grid;place-items:center;flex:none}
+.chathead b{display:block;font-size:15px}.chathead span{font-size:13px;color:var(--mute)}
+#msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.msg{align-self:flex-end;max-width:92%;background:var(--bub);border-radius:12px 12px 12px 4px;padding:8px 11px 6px;font-size:14px;line-height:1.5;white-space:pre-line;box-shadow:0 1px 1px rgba(0,0,0,.07)}
+.msg time{display:block;text-align:left;font-size:12px;color:var(--mute);margin-top:2px}
+.msg.al{border-right:3px solid var(--alert)}
+.day{align-self:center;font-size:12px;color:var(--mute);background:var(--bub);padding:2px 10px;border-radius:10px}
+.controls{max-width:1240px;margin:14px auto 0;display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-end}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+.btn{border:1px solid var(--line);background:var(--bg)}
+.btn.on{border-color:var(--water);color:var(--water);font-weight:600}
+.range{display:flex;align-items:center;gap:10px}
+input[type=range]{width:180px;accent-color:var(--water);height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:right;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;font-weight:500;color:var(--mute)}
+td.n{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-bottom:0}
+.note{font-size:14px;color:var(--mute)}
+.tint{background:color-mix(in srgb,var(--water) 7%,var(--bg))}
+.scroll{overflow-x:auto}
+#wire{display:block;width:100%;min-width:760px;height:auto}
+#wire{direction:ltr}
+#wire text{font:13px "IBM Plex Sans Arabic",system-ui,sans-serif;fill:var(--ink)}
+#wire .w{fill:#fff}
+#wire .m{fill:var(--mute)}
+#wire .pin{font:12px ui-monospace,Menlo,Consolas,monospace;direction:ltr}
+.leg{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:10px}
+.leg i{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-left:6px}
+ol.steps{list-style:none;padding:0;margin:0;display:grid;gap:12px;counter-reset:s}
+ol.steps li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+ol.steps li::before{content:counter(s);width:36px;height:36px;border-radius:50%;background:var(--water);color:#fff;display:grid;place-items:center;font-weight:700}
+ol.steps p{margin:0;color:var(--mute);font-size:15px}
+ol.steps .btn{min-height:40px;font-size:14px}
+.cols3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.card{padding:18px;border-radius:14px;background:var(--panel)}
+.card p{font-size:15px;color:var(--mute)}
+details{border:1px solid var(--line);border-radius:14px;margin-bottom:12px;background:var(--bg)}
+summary{cursor:pointer;padding:14px 16px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+pre{margin:0;padding:14px 16px;max-height:560px;overflow:auto;background:var(--panel);border-top:1px solid var(--line);font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left;tab-size:2}
+code{overflow-wrap:anywhere}
+.copy{font:inherit;font-size:14px;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.kbd{font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;unicode-bidi:isolate;background:var(--panel);padding:1px 6px;border-radius:5px;font-size:14px}
+footer{padding:24px max(5vw,16px);color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.chat{height:420px}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.cols3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){#stage{height:440px}.readout{top:auto;bottom:8px;right:8px;left:8px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 14px;padding:8px 12px}.readout .lab,.readout .meter,.readout .lit{display:none!important}.readout .pct{font-size:28px}.rr{font-size:13px;gap:6px}.chip{margin:0;flex-basis:100%}.tag{font-size:12px;padding:3px 7px}.tag.minor{display:none}.hint{display:none}input[type=range]{width:150px}ol.steps li{grid-template-columns:40px minmax(0,1fr)}ol.steps li .btn{grid-column:2;justify-self:start}table{font-size:14px}th,td{padding:8px 4px}}
+@media(prefers-reduced-motion:reduce){.meter i,.tag{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <div>
+      <h1>جهاز مراقبة خزان الماء</h1>
+      <p>حساس على غطاء الخزان، وعدّاد على أنبوب الدخول وآخر على أنبوب الخروج، وصندوق صغير فيه ESP32 يرسل لك على تيليجرام متى وصل الماء ومتى انقطع، وكم استهلك الدوش، وإذا كان هناك تسريب.</p>
+    </div>
+    <div>
+      <span class="lab">سعة الخزان</span>
+      <div class="seg" id="sizes" role="group" aria-label="سعة الخزان">
+        <button type="button" data-s="1000" aria-pressed="false">1000 لتر</button>
+        <button type="button" data-s="2000" aria-pressed="true">2000 لتر</button>
+        <button type="button" data-s="3000" aria-pressed="false">3000 لتر</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="stagewrap" aria-label="النموذج ثلاثي الأبعاد">
+  <div class="grid">
+    <div id="stage">
+      <div id="loading">جارِ تحميل النموذج ثلاثي الأبعاد…</div>
+      <div class="readout" aria-live="polite">
+        <span class="lab" style="margin:0">مستوى الماء الآن</span>
+        <span class="pct" id="rPct">--%</span>
+        <span class="lit" id="rLit">-- لتر</span>
+        <div class="meter" id="rBar"><i style="width:0"></i></div>
+        <div class="rr"><span>دخول</span><b id="rIn">0.0 ل/د</b></div>
+        <div class="rr"><span>خروج</span><b id="rOut">0.0 ل/د</b></div>
+        <div class="rr"><span>الساعة</span><b id="rClk">06:30</b></div>
+        <div class="chip" id="rChip"></div>
+      </div>
+      <div class="hint">اسحب للتدوير، وقرّب بالعجلة أو بإصبعين</div>
+    </div>
+    <aside class="chat" aria-label="رسائل تيليجرام">
+      <div class="chathead">
+        <div class="ava"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.6 4.3 6.5 8 6.5 11.3A6.5 6.5 0 0 1 5.5 13.8C5.5 10.5 8.4 6.8 12 2.5z" fill="#fff"/></svg></div>
+        <div><b>بوت الخزان</b><span>رسائل تصلك على تيليجرام</span></div>
+      </div>
+      <div id="msgs"></div>
+    </aside>
+  </div>
+  <div class="controls">
+    <div>
+      <span class="lab">طريقة العرض</span>
+      <div class="seg" id="views" role="group" aria-label="طريقة العرض">
+        <button type="button" data-v="all" aria-pressed="true">الصورة الكاملة</button>
+        <button type="button" data-v="sensor" aria-pressed="false">الحساس</button>
+        <button type="button" data-v="box" aria-pressed="false">صندوق الجهاز</button>
+        <button type="button" data-v="open" aria-pressed="false">من الداخل</button>
+        <button type="button" data-v="pipes" aria-pressed="false">الأنابيب والعدّادات</button>
+      </div>
+    </div>
+    <div>
+      <span class="lab">جرّب ماذا يحدث</span>
+      <div class="btns">
+        <button type="button" class="btn" id="bSupply">وصول الماء</button>
+        <button type="button" class="btn" id="bCut">انقطاع الماء</button>
+        <button type="button" class="btn" id="bShower">دوش 12 دقيقة</button>
+        <button type="button" class="btn" id="bTap">حنفية مفتوحة</button>
+      </div>
+    </div>
+    <div>
+      <label class="lab" for="lvl">اسحب لتغيير المستوى</label>
+      <div class="range"><input id="lvl" type="range" min="0" max="100" value="31"></div>
+    </div>
+    <div>
+      <span class="lab">سرعة الوقت</span>
+      <div class="seg" id="speeds" role="group" aria-label="سرعة الوقت">
+        <button type="button" data-x="1" aria-pressed="false">دقيقة/ثانية</button>
+        <button type="button" data-x="5" aria-pressed="true">5 دقائق/ثانية</button>
+        <button type="button" data-x="20" aria-pressed="false">20 دقيقة/ثانية</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>القطع: حوالي 45 إلى 60 دولار مع العدّادين</h2>
+      <p class="note">الأسعار تقريبية من المتاجر الإلكترونية؛ في السوق المحلي قد تختلف. بدون العدّادين يكفي حوالي 25 دولار، ويبقى الجهاز يقيس المستوى ويكتشف وصول الماء والاستهلاك الكبير.</p>
+      <table class="stack">
+        <thead><tr><th>القطعة</th><th>وظيفتها</th><th>السعر</th></tr></thead>
+        <tbody id="bom"></tbody>
+        <tfoot><tr><td>المجموع التقريبي</td><td></td><td class="n" id="bomT"></td></tr></tfoot>
+      </table>
+    </div>
+    <div>
+      <h2>ماذا يعرف الجهاز، ومن أين</h2>
+      <table class="stack">
+        <thead><tr><th>الحدث</th><th>كيف يكتشفه</th></tr></thead>
+        <tbody id="evt"></tbody>
+      </table>
+      <p class="note" style="margin-top:10px">بحساس المستوى وحده: كل سنتيمتر في خزان 2000 لتر يساوي حوالي 16 لتر، فيكتشف الدوش والغسالة ووصول الماء، لكن التسريب الصغير يظهر فقط في فحص الليل. العدّادات تعطي دقة اللتر.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band tint">
+  <div class="wrap">
+    <h2>مخطط التوصيل</h2>
+    <p>كل الحساسات تعمل على 5 فولت، لكن أرجل ESP32 تتحمّل 3.3 فولت فقط، لذلك تمرّ الإشارات عبر محوّل جهد صغير (Logic Level Converter). الكهرباء من شاحن 5V عادي إلى رجل VIN.</p>
+    <div class="scroll"><svg id="wire" viewBox="0 0 960 470" role="img" aria-label="مخطط توصيل ESP32 مع الحساس والعدّادين ومحوّل الجهد"></svg></div>
+    <div class="leg">
+      <span><i style="background:#e5322d"></i>5 فولت</span>
+      <span><i style="background:#f08c00"></i>3.3 فولت</span>
+      <span><i style="background:#3a4651"></i>أرضي GND</span>
+      <span><i style="background:#1971c2"></i>إشارة الحساس</span>
+      <span><i style="background:#2f9e44"></i>عدّاد الدخول</span>
+      <span><i style="background:#9c36b5"></i>عدّاد الخروج</span>
+    </div>
+    <div class="scroll" style="margin-top:22px">
+      <table class="stack">
+        <thead><tr><th>من</th><th>إلى</th><th>ملاحظة</th></tr></thead>
+        <tbody id="pins"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>التركيب على الخزان</h2>
+      <ol class="steps" id="steps"></ol>
+    </div>
+    <div>
+      <h2>التشغيل أول مرة</h2>
+      <ol class="steps" id="setup"></ol>
+    </div>
+  </div>
+</section>
+
+<section class="band tint">
+  <div class="wrap">
+    <h2>ملاحظات مهمّة قبل الشراء</h2>
+    <div class="cols3" id="tips"></div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>الكود الكامل</h2>
+    <p>ملفّان داخل مجلد واحد اسمه <span class="kbd">water_tank_monitor</span>. افتح الملف الأول في Arduino IDE، وعدّل الإعدادات في الثاني فقط. المكتبة الوحيدة المطلوبة: <span class="kbd">ArduinoJson</span> الإصدار 7.</p>
+    <details open>
+      <summary><span>config.h: الإعدادات (الواي فاي، تيليجرام، مقاسات الخزان)</span><button type="button" class="copy" data-c="cfg">نسخ</button></summary>
+      <pre><code id="cfg">// =====================================================================
+//  إعدادات جهاز مراقبة خزان الماء — عدّل هذا الملف فقط
+// =====================================================================
+#pragma once
+
+// ---------------- الواي فاي ----------------
+#define WIFI_SSID   "اسم_شبكة_الواي_فاي"
+#define WIFI_PASS   "كلمة_سر_الواي_فاي"
+
+// ---------------- تيليجرام ----------------
+// 1) افتح @BotFather في تيليجرام وأرسل /newbot ثم انسخ التوكن هنا
+// 2) أرسل أي رسالة للبوت، ثم افتح في المتصفح:
+//    https://api.telegram.org/bot&lt;التوكن&gt;/getUpdates
+//    وانسخ رقم "chat":{"id": ...} هنا
+#define TG_BOT_TOKEN  "123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+#define TG_CHAT_ID    "123456789"
+
+// ---------------- الوقت ----------------
+// العراق / السعودية / الكويت: "&lt;+03&gt;-3"   الإمارات / عمان: "&lt;+04&gt;-4"
+#define TZ_INFO "&lt;+03&gt;-3"
+
+// ---------------- الخزان ----------------
+// السعة باللتر (1000 إلى 3000 أو أي رقم)
+#define TANK_CAPACITY_L   2000
+
+// شكل الخزان: 1 = واقف (أسطوانة عمودية أو مكعب)  /  0 = أسطوانة نايمة (أفقية)
+#define TANK_VERTICAL     1
+
+// المسافة من وجه الحساس إلى سطح الماء (سم) — قِسها بالمتر:
+//   DIST_FULL_CM  : لما الخزان مليان (الطوافة سكّرت)
+//   DIST_EMPTY_CM : لما الخزان فاضي (مستوى فتحة الخروج تقريباً)
+// تقريباً للخزانات البلاستيكية الواقفة:
+//   1000 لتر:  FULL≈25  EMPTY≈125
+//   2000 لتر:  FULL≈28  EMPTY≈150
+//   3000 لتر:  FULL≈30  EMPTY≈172
+#define DIST_FULL_CM      28.0
+#define DIST_EMPTY_CM     150.0
+
+// ---------------- حساس المستوى ----------------
+#define SENSOR_JSN_SR04T  1   // رخيص، منطقة عمياء ~22 سم (لا يقيس أقرب منها)
+#define SENSOR_A02YYUW    2   // أغلى قليلاً، أدق، منطقة عمياء 3 سم فقط
+#define LEVEL_SENSOR      SENSOR_JSN_SR04T
+
+// ---------------- عدّادات التدفق (اختيارية) ----------------
+// 1 = موجود ، 0 = غير موجود (الجهاز يشتغل بحساس المستوى وحده)
+#define USE_FLOW_IN       1   // عدّاد على أنبوب دخول الماء للخزان
+#define USE_FLOW_OUT      1   // عدّاد على أنبوب خروج الماء للبيت
+
+// عدد النبضات لكل لتر (من ورقة العدّاد، ثم عايره بسطل 10 لتر):
+//   YF-S201  (نص إنش)  ≈ 450
+//   YF-B10   (إنش)     ≈ 360
+//   YF-G1    (إنش)     ≈ 60  (للتدفق العالي)
+#define FLOW_IN_PULSES_PER_L    450.0
+#define FLOW_OUT_PULSES_PER_L   360.0
+
+// ---------------- التنبيهات ----------------
+#define LOW_PCT            20    // تنبيه: الماء قليل
+#define CRITICAL_PCT       10    // تنبيه عاجل
+#define FULL_PCT           95    // الخزان امتلأ
+
+#define SESSION_NOTIFY_L   40    // أرسل رسالة عن أي استخدام أكبر من هذا (دوش، غسالة...)
+#define LONG_FLOW_MIN      60    // ماء يجري بدون توقف أكثر من هذا (دقيقة) = حنفية مفتوحة/تسريب
+
+#define NIGHT_START_H      1     // فترة الليل لفحص التسريب (من الساعة)
+#define NIGHT_END_H        5     // (إلى الساعة)
+#define NIGHT_LEAK_L       15    // إذا نزل أكثر من هذا ليلاً بدون استخدام = احتمال تسريب
+
+#define DAILY_REPORT_H     21    // ساعة التقرير اليومي (21 = 9 مساءً)، -1 لإلغائه
+
+// حساسية حساب التدفق من المستوى فقط (لتر/دقيقة).
+// ارفعها إذا جاءتك تنبيهات خاطئة، خصوصاً في الخزانات الكبيرة.
+#define LEVEL_RATE_MIN     3.0
+
+// اسم الجهاز في الشبكة: افتح http://tank.local من جوالك وأنت على نفس الواي فاي
+#define DEVICE_NAME        "tank"
+</code></pre>
+    </details>
+    <details>
+      <summary><span>water_tank_monitor.ino: البرنامج</span><button type="button" class="copy" data-c="ino">نسخ</button></summary>
+      <pre><code id="ino">// =====================================================================
+//  جهاز مراقبة خزان الماء — ESP32
+//  يقيس مستوى الماء + عدّادات الدخول والخروج، ويكتشف:
+//  وصول الماء وانقطاعه، امتلاء الخزان، الدوش/الاستهلاك، التسريب،
+//  ويرسل كل شيء على تيليجرام + صفحة ويب محلية http://tank.local
+//
+//  المكتبات المطلوبة (Arduino IDE &gt; Library Manager):
+//    - ArduinoJson  (Benoit Blanchon) الإصدار 7
+//  اللوحة: ESP32 Dev Module  (حزمة esp32 by Espressif 2.x أو 3.x)
+//  كل الإعدادات في config.h
+// =====================================================================
+#include &lt;WiFi.h&gt;
+#include &lt;WiFiClientSecure.h&gt;
+#include &lt;HTTPClient.h&gt;
+#include &lt;WebServer.h&gt;
+#include &lt;ESPmDNS.h&gt;
+#include &lt;ArduinoJson.h&gt;
+#include &lt;time.h&gt;
+#include &lt;math.h&gt;
+#include "config.h"
+
+// ---------------- الأرجل (Pins) ----------------
+const int PIN_TRIG     = 27;   // JSN-SR04T Trig  (عبر محوّل الجهد قناة 4)
+const int PIN_ECHO     = 34;   // JSN-SR04T Echo  (عبر محوّل الجهد قناة 1)
+const int PIN_A02_RX   = 16;   // A02YYUW TX  -&gt; ESP32 RX2
+const int PIN_A02_TX   = 17;   // غير موصول
+const int PIN_FLOW_IN  = 32;   // عدّاد الدخول  (عبر محوّل الجهد قناة 2)
+const int PIN_FLOW_OUT = 33;   // عدّاد الخروج  (عبر محوّل الجهد قناة 3)
+const int PIN_LED      = 2;    // اللمبة الزرقاء على اللوحة
+
+// ---------------- التوقيت ----------------
+const uint32_t SAMPLE_MS   = 2000;    // قراءة الحساس كل ثانيتين
+const uint32_t WINDOW_MS   = 30000;   // تحليل كل 30 ثانية
+const uint32_t TG_POLL_MS  = 10000;   // فحص أوامر تيليجرام كل 10 ثواني
+const int      HIST        = 10;      // آخر 10 نوافذ (5 دقائق)
+const int      SLOPE_N     = 6;       // الميل يُحسب على آخر 3 دقائق
+const float    METER_MIN_LPM = 0.3f;  // أقل تدفق يُحسب من العدّاد
+
+constexpr bool HAS_IN  = USE_FLOW_IN;
+constexpr bool HAS_OUT = USE_FLOW_OUT;
+
+// ---------------- عدّ النبضات (Interrupts) ----------------
+volatile uint32_t pulsesIn = 0, pulsesOut = 0;
+volatile uint32_t lastInUs = 0, lastOutUs = 0;
+portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+
+void IRAM_ATTR isrIn() {
+  uint32_t t = micros();
+  if (t - lastInUs &gt; 1000) { pulsesIn++; lastInUs = t; }
+}
+void IRAM_ATTR isrOut() {
+  uint32_t t = micros();
+  if (t - lastOutUs &gt; 1000) { pulsesOut++; lastOutUs = t; }
+}
+
+// ---------------- الحالة ----------------
+struct Win { uint32_t ms; float dtMin; float liters; float inL; float outL; bool valid; };
+Win hist[HIST];
+int histHead = 0, histCount = 0;
+
+float winSum = 0; int winN = 0;
+uint32_t lastSampleMs = 0, lastWindowMs = 0, lastTgPollMs = 0, lastValidMs = 0, lastWifiTryMs = 0, nextSendMs = 0;
+
+float curPct = NAN, curLiters = NAN, inRate = 0, outRate = 0;
+bool  sensorFailAlerted = false;
+
+// مستويات
+bool lowAlerted = false, critAlerted = false, fullAlerted = false;
+
+// وصول الماء
+bool  supplyOn = false, supplyQuiet = false; int supplyOnCnt = 0, supplyOffCnt = 0;
+time_t supplyStart = 0; float supplyL = 0, supplyStartPct = 0;
+String lastSupplyText = "لا يوجد بعد";
+
+// جلسة استخدام
+bool  useOn = false; int useOffCnt = 0;
+time_t useStart = 0; float useL = 0, usePeak = 0, useActiveMin = 0;
+
+// جريان متواصل
+float contFlowMin = 0, contFlowL = 0; bool longFlowAlerted = false; int contZero = 0;
+
+// الليل
+bool nightTracking = false, nightSupply = false; float nightStartL = 0, nightOutMeterL = 0;
+
+// اليوم
+int curDay = -1, lastReportDay = -1;
+float todayIn = 0, todayOut = 0; int todayShowers = 0, todaySessions = 0, todaySupplies = 0;
+
+// تيليجرام
+int64_t tgOffset = 0; bool tgPrimed = false;
+const int QMAX = 12; String tgQueue[QMAX]; int qHead = 0, qLen = 0;
+
+// سجل الأحداث لصفحة الويب
+const int LOGMAX = 15; String eventLog[LOGMAX]; int logHead = 0, logLen = 0;
+
+WebServer server(80);
+
+// =====================================================================
+//  أدوات
+// =====================================================================
+bool timeValid() { return time(nullptr) &gt; 1700000000; }
+
+String hhmm(time_t t) {
+  if (t &lt; 1700000000) return "--:--";
+  struct tm tmv; localtime_r(&amp;t, &amp;tmv);
+  char b[8]; snprintf(b, sizeof b, "%02d:%02d", tmv.tm_hour, tmv.tm_min);
+  return String(b);
+}
+String nowHHMM() { return hhmm(time(nullptr)); }
+String n0(float v) { return isnan(v) ? String("—") : String((int)lroundf(v)); }
+String n1(float v) { return isnan(v) ? String("—") : String(v, 1); }
+
+String levelBar(float pct) {
+  if (isnan(pct)) return "";
+  int full = (int)lroundf(pct / 10.0f); String s;
+  for (int i = 0; i &lt; 10; i++) s += (i &lt; full) ? "🟦" : "⬜";
+  return s;
+}
+
+void addLog(const String&amp; t) {
+  eventLog[(logHead + logLen) % LOGMAX] = nowHHMM() + "  " + t;
+  if (logLen &lt; LOGMAX) logLen++; else logHead = (logHead + 1) % LOGMAX;
+}
+
+void notify(const String&amp; text) {
+  Serial.println("[MSG] " + text);
+  addLog(text.substring(0, 120));
+  if (qLen == QMAX) { qHead = (qHead + 1) % QMAX; qLen--; }   // الأقدم يُحذف
+  tgQueue[(qHead + qLen) % QMAX] = text; qLen++;
+}
+
+// =====================================================================
+//  حساس المستوى
+// =====================================================================
+float readDistanceOnce() {
+#if LEVEL_SENSOR == SENSOR_JSN_SR04T
+  digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(4);
+  digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(20);
+  digitalWrite(PIN_TRIG, LOW);
+  unsigned long us = pulseIn(PIN_ECHO, HIGH, 30000UL);
+  if (!us) return NAN;
+  float cm = us * 0.0343f / 2.0f;
+  return (cm &lt; 20 || cm &gt; 600) ? NAN : cm;
+#else
+  float cm = NAN;
+  while (Serial2.available() &gt;= 4) {
+    if (Serial2.read() != 0xFF) continue;
+    uint8_t h = Serial2.read(), l = Serial2.read(), s = Serial2.read();
+    if (((0xFF + h + l) &amp; 0xFF) == s) {
+      int mm = h * 256 + l;
+      if (mm &gt; 30 &amp;&amp; mm &lt; 4500) cm = mm / 10.0f;
+    }
+  }
+  return cm;
+#endif
+}
+
+float readDistanceMedian() {
+  float v[5]; int n = 0;
+  for (int i = 0; i &lt; 5; i++) {
+    float d = readDistanceOnce();
+    if (!isnan(d)) v[n++] = d;
+    delay(LEVEL_SENSOR == SENSOR_JSN_SR04T ? 70 : 120);
+  }
+  if (n &lt; 3) return NAN;
+  for (int i = 1; i &lt; n; i++) { float k = v[i]; int j = i - 1; while (j &gt;= 0 &amp;&amp; v[j] &gt; k) { v[j + 1] = v[j]; j--; } v[j + 1] = k; }
+  return v[n / 2];
+}
+
+float distToFraction(float d) {
+  float f = (DIST_EMPTY_CM - d) / (DIST_EMPTY_CM - DIST_FULL_CM);
+  return f &lt; 0 ? 0 : (f &gt; 1 ? 1 : f);
+}
+
+float fractionToLiters(float h) {
+#if TANK_VERTICAL
+  return h * TANK_CAPACITY_L;
+#else
+  float x = 1 - 2 * h;                       // أسطوانة نايمة: مساحة القطعة الدائرية
+  return (acosf(x) - x * sqrtf(1 - x * x)) / PI * TANK_CAPACITY_L;
+#endif
+}
+
+// =====================================================================
+//  التحليل كل 30 ثانية
+// =====================================================================
+Win&amp; histAt(int back) { return hist[(histHead - 1 - back + HIST * 2) % HIST]; }
+
+// ميل خط المستوى (لتر/دقيقة) بالانحدار الخطي على آخر n نوافذ
+float levelSlope(int n, float* sumIn, float* sumOut, float* spanMin) {
+  float xs[HIST], ys[HIST]; int k = 0; *sumIn = 0; *sumOut = 0; *spanMin = 0;
+  uint32_t t0 = histAt(0).ms;
+  for (int i = 0; i &lt; n &amp;&amp; i &lt; histCount; i++) {
+    Win&amp; w = histAt(i);
+    *sumIn += w.inL; *sumOut += w.outL; *spanMin += w.dtMin;
+    if (!w.valid) continue;
+    xs[k] = -((float)(t0 - w.ms)) / 60000.0f; ys[k] = w.liters; k++;
+  }
+  if (k &lt; 3) return 0;
+  float mx = 0, my = 0; for (int i = 0; i &lt; k; i++) { mx += xs[i]; my += ys[i]; } mx /= k; my /= k;
+  float sxx = 0, sxy = 0; for (int i = 0; i &lt; k; i++) { sxx += (xs[i] - mx) * (xs[i] - mx); sxy += (xs[i] - mx) * (ys[i] - my); }
+  return sxx &gt; 0 ? sxy / sxx : 0;
+}
+
+void endUseSession(time_t now) {
+  useOn = false;
+  float durMin = useActiveMin &lt; 0.5f ? 0.5f : useActiveMin;
+  float avg = useL / durMin;
+  todaySessions++;
+  String kind;
+  if (durMin &gt;= 4 &amp;&amp; durMin &lt;= 45 &amp;&amp; avg &gt;= 4 &amp;&amp; avg &lt;= 16 &amp;&amp; useL &gt;= 25) { kind = "🚿 دوش / حمّام"; todayShowers++; }
+  else if (useL &gt;= 150 &amp;&amp; durMin &gt;= 20)                   kind = "🚰 استهلاك كبير (غسيل / سقي؟)";
+  else if (durMin &lt;= 2 &amp;&amp; useL &lt;= 15)                     kind = "🚽 سيفون / استخدام قصير";
+  else                                                     kind = "💧 استخدام ماء";
+  if (useL &gt;= SESSION_NOTIFY_L) {
+    notify(kind + "\n" + n0(useL) + " لتر خلال " + n0(durMin) + " دقيقة (" + hhmm(useStart) + " ← " + hhmm(now) +
+           ")\nالمعدل " + n1(avg) + " لتر/دقيقة\nالخزان الآن " + n0(curPct) + "%");
+  }
+}
+
+void analyzeWindow() {
+  uint32_t ms = millis();
+  float dtMin = (ms - lastWindowMs) / 60000.0f; if (dtMin &lt;= 0) dtMin = 0.5f;
+  lastWindowMs = ms;
+  time_t now = time(nullptr);
+
+  // ---- المستوى ----
+  bool valid = winN &gt; 0;
+  if (valid) {
+    float d = winSum / winN;
+    float f = distToFraction(d);
+    curPct = f * 100.0f; curLiters = fractionToLiters(f); lastValidMs = ms;
+  }
+  winSum = 0; winN = 0;
+
+  // ---- العدّادات ----
+  uint32_t pi, po;
+  portENTER_CRITICAL(&amp;mux); pi = pulsesIn; pulsesIn = 0; po = pulsesOut; pulsesOut = 0; portEXIT_CRITICAL(&amp;mux);
+  float inL  = HAS_IN  ? pi / (float)FLOW_IN_PULSES_PER_L  : 0;
+  float outL = HAS_OUT ? po / (float)FLOW_OUT_PULSES_PER_L : 0;
+
+  hist[histHead] = { ms, dtMin, valid ? curLiters : 0, inL, outL, valid };
+  histHead = (histHead + 1) % HIST; if (histCount &lt; HIST) histCount++;
+
+  // ---- عطل الحساس ----
+  if (ms - lastValidMs &gt; 5UL * 60000 &amp;&amp; !sensorFailAlerted) {
+    sensorFailAlerted = true;
+    notify("⚠️ حساس المستوى لا يعطي قراءات منذ 5 دقائق.\nتأكد من السلك، أو أن الحساس ليس مغطى بالبخار أو الأوساخ.");
+  } else if (valid &amp;&amp; sensorFailAlerted) {
+    sensorFailAlerted = false; notify("✅ حساس المستوى رجع يشتغل. الخزان " + n0(curPct) + "%");
+  }
+
+  // ---- حساب معدلات الدخول والخروج ----
+  float sIn, sOut, span;
+  float net = levelSlope(SLOPE_N, &amp;sIn, &amp;sOut, &amp;span);          // + يرتفع  / - ينزل
+  if (span &lt;= 0) span = dtMin;
+  float inAvg = sIn / span, outAvg = sOut / span;
+
+  if (HAS_IN)  inRate  = inL / dtMin;  else inRate  = net + (HAS_OUT ? outAvg : 0);
+  if (HAS_OUT) outRate = outL / dtMin; else outRate = (HAS_IN ? inAvg : 0) - net;
+  if (inRate  &lt; (HAS_IN  ? METER_MIN_LPM : LEVEL_RATE_MIN)) inRate  = 0;
+  if (outRate &lt; (HAS_OUT ? METER_MIN_LPM : LEVEL_RATE_MIN)) outRate = 0;
+
+  float inVol  = HAS_IN  ? inL  : inRate  * dtMin;
+  float outVol = HAS_OUT ? outL : outRate * dtMin;
+  todayIn += inVol; todayOut += outVol;
+
+  // ---- وصول / انقطاع الماء ----
+  if (!supplyOn) {
+    if (inRate &gt; 0) {
+      if (++supplyOnCnt &gt;= 2) {
+        supplyOn = true; supplyOffCnt = 0; supplyStart = now - 60; supplyL = inVol * 2; supplyStartPct = curPct;
+        todaySupplies++;
+        // إذا الخزان شبه مليان فهذه مجرد تعبئة من الطوافة بعد استخدام: لا داعي لرسالة
+        supplyQuiet = curPct &gt;= FULL_PCT - 7;
+        if (!supplyQuiet)
+          notify("💧 الماء وصل الساعة " + hhmm(supplyStart) + "\nالخزان " + n0(curPct) + "% — معدل الدخول " + n1(inRate) + " لتر/دقيقة");
+      }
+    } else supplyOnCnt = 0;
+  } else {
+    supplyL += inVol;
+    if (inRate &gt; 0) supplyOffCnt = 0;
+    else if (++supplyOffCnt &gt;= 4) {                              // دقيقتان بدون دخول
+      supplyOn = false; supplyOnCnt = 0;
+      time_t end = now - 120;
+      int durMin = (int)((end - supplyStart) / 60);
+      bool full = curPct &gt;= FULL_PCT - 3;
+      if (!supplyQuiet) {
+        lastSupplyText = hhmm(supplyStart) + " ← " + hhmm(end) + " (+" + n0(supplyL) + " لتر)";
+        notify(String(full ? "✅ توقف الدخول لأن الخزان امتلأ" : "⛔ الماء انقطع") + " الساعة " + hhmm(end) +
+               "\nدخل " + n0(supplyL) + " لتر خلال " + String(durMin) + " دقيقة\nالخزان " + n0(supplyStartPct) + "% ← " + n0(curPct) + "%");
+      }
+    }
+  }
+
+  // ---- جلسات الاستخدام (دوش، غسالة...) ----
+  if (outRate &gt; 0) {
+    if (!useOn) { useOn = true; useStart = now - 30; useL = 0; usePeak = 0; useActiveMin = 0; }
+    useOffCnt = 0; useL += outVol; useActiveMin += dtMin; if (outRate &gt; usePeak) usePeak = outRate;
+  } else if (useOn &amp;&amp; ++useOffCnt &gt;= 2) {
+    endUseSession(now - 60);
+  }
+
+  // ---- جريان متواصل = حنفية مفتوحة أو تسريب ----
+  bool anyOut = HAS_OUT ? (outL &gt; 0.02f) : (outRate &gt; 0);
+  if (anyOut) {
+    contFlowMin += dtMin; contFlowL += outVol;
+    if (contFlowMin &gt;= LONG_FLOW_MIN &amp;&amp; !longFlowAlerted) {
+      longFlowAlerted = true;
+      notify("⚠️ الماء يجري بدون توقف منذ " + n0(contFlowMin) + " دقيقة (" + n0(contFlowL) +
+             " لتر)\nاحتمال حنفية مفتوحة، سيفون يسرّب، أو تسريب في الأنابيب.\nالمعدل الآن " + n1(outRate) + " لتر/دقيقة");
+    }
+    contZero = 0;
+  } else if (++contZero &gt;= (HAS_OUT ? 1 : 3)) {                 // من المستوى فقط نتسامح مع فجوة قصيرة
+    contFlowMin = 0; contFlowL = 0; longFlowAlerted = false;
+  }
+
+  // ---- تنبيهات المستوى ----
+  if (valid) {
+    if (curPct &lt;= CRITICAL_PCT &amp;&amp; !critAlerted) { critAlerted = lowAlerted = true;
+      notify("🚨 الماء على وشك أن يخلص! الخزان " + n0(curPct) + "% (" + n0(curLiters) + " لتر)\n" + levelBar(curPct)); }
+    else if (curPct &lt;= LOW_PCT &amp;&amp; !lowAlerted) { lowAlerted = true;
+      notify("⚠️ الماء قليل: الخزان " + n0(curPct) + "% (" + n0(curLiters) + " لتر)\n" + levelBar(curPct)); }
+    if (curPct &gt; CRITICAL_PCT + 10) critAlerted = false;
+    if (curPct &gt; LOW_PCT + 10)      lowAlerted  = false;
+    if (curPct &gt;= FULL_PCT &amp;&amp; !fullAlerted) { fullAlerted = true;          // أثناء التعبئة تكفي رسالة "توقف الدخول"
+      if (!supplyOn) notify("✅ الخزان امتلأ " + n0(curPct) + "% (" + n0(curLiters) + " لتر)"); }
+    if (curPct &lt; FULL_PCT - 10) fullAlerted = false;
+  }
+
+  // ---- مهام مرتبطة بالساعة ----
+  if (!timeValid()) return;
+  struct tm tmv; localtime_r(&amp;now, &amp;tmv);
+
+  if (curDay != tmv.tm_yday) {                       // يوم جديد
+    if (curDay != -1) { todayIn = todayOut = 0; todayShowers = todaySessions = todaySupplies = 0; }
+    curDay = tmv.tm_yday;
+  }
+
+  // فحص التسريب الليلي
+  if (tmv.tm_hour == NIGHT_START_H &amp;&amp; !nightTracking &amp;&amp; valid) {
+    nightTracking = true; nightSupply = false; nightStartL = curLiters; nightOutMeterL = 0;
+  }
+  if (nightTracking) {
+    nightOutMeterL += outL; if (supplyOn) nightSupply = true;
+    if (tmv.tm_hour == NIGHT_END_H &amp;&amp; valid) {
+      nightTracking = false;
+      float drop = nightStartL - curLiters;
+      if (!nightSupply) {
+        if (HAS_OUT) {
+          float unexplained = drop - nightOutMeterL;
+          if (unexplained &gt; NIGHT_LEAK_L)
+            notify("⚠️ احتمال تسريب في الخزان نفسه أو قبل العدّاد:\nالمستوى نزل " + n0(drop) + " لتر ليلاً، والعدّاد سجّل " + n0(nightOutMeterL) + " لتر فقط.");
+          else if (nightOutMeterL &gt; NIGHT_LEAK_L)
+            notify("ℹ️ ليلاً (" + String(NIGHT_START_H) + "–" + String(NIGHT_END_H) + ") خرج " + n0(nightOutMeterL) + " لتر من الخزان. إذا ما أحد استخدم الماء فافحص السيفونات والحنفيات.");
+        } else if (drop &gt; NIGHT_LEAK_L) {
+          notify("⚠️ احتمال تسريب: الخزان نزل " + n0(drop) + " لتر بين الساعة " + String(NIGHT_START_H) + " و " + String(NIGHT_END_H) + " فجراً.");
+        }
+      }
+    }
+  }
+
+  // التقرير اليومي
+  if (DAILY_REPORT_H &gt;= 0 &amp;&amp; tmv.tm_hour == DAILY_REPORT_H &amp;&amp; lastReportDay != tmv.tm_yday) {
+    lastReportDay = tmv.tm_yday;
+    notify("📊 تقرير اليوم\n" + String("الخزان الآن ") + n0(curPct) + "% (" + n0(curLiters) + " لتر)\n" + levelBar(curPct) +
+           "\nدخل: " + n0(todayIn) + " لتر (" + String(todaySupplies) + " مرة)\nاستُهلك: " + n0(todayOut) +
+           " لتر\nدوش: " + String(todayShowers) + " — استخدامات: " + String(todaySessions) + "\nآخر وصول للماء: " + lastSupplyText);
+  }
+}
+
+// =====================================================================
+//  تيليجرام
+// =====================================================================
+String statusText() {
+  String s = "🛢 الخزان: " + n0(curPct) + "% (" + n0(curLiters) + " من " + String(TANK_CAPACITY_L) + " لتر)\n" + levelBar(curPct);
+  s += "\n⬇️ دخول: " + n1(inRate) + " لتر/دقيقة" + (supplyOn ? " (الماء واصل الآن)" : "");
+  s += "\n⬆️ خروج: " + n1(outRate) + " لتر/دقيقة" + (useOn ? " (يُستخدم الآن)" : "");
+  s += "\nاليوم: دخل " + n0(todayIn) + " لتر، استُهلك " + n0(todayOut) + " لتر، دوش " + String(todayShowers);
+  s += "\nآخر وصول للماء: " + lastSupplyText;
+  s += "\n🕒 " + nowHHMM() + "  |  http://" DEVICE_NAME ".local";
+  return s;
+}
+
+bool tgSend(const String&amp; text) {
+  WiFiClientSecure client; client.setInsecure();   // للبساطة؛ يمكن إضافة شهادة api.telegram.org
+  HTTPClient http; http.setTimeout(8000);
+  if (!http.begin(client, "https://api.telegram.org/bot" TG_BOT_TOKEN "/sendMessage")) return false;
+  http.addHeader("Content-Type", "application/json");
+  JsonDocument d; d["chat_id"] = TG_CHAT_ID; d["text"] = text;
+  String body; serializeJson(d, body);
+  int code = http.POST(body);
+  http.end();
+  return code == 200;
+}
+
+void tgPoll() {
+  WiFiClientSecure client; client.setInsecure();
+  HTTPClient http; http.setTimeout(8000);
+  char url[200];
+  snprintf(url, sizeof url, "https://api.telegram.org/bot%s/getUpdates?timeout=0&amp;limit=5&amp;offset=%lld", TG_BOT_TOKEN, (long long)tgOffset);
+  if (!http.begin(client, url)) return;
+  int code = http.GET();
+  if (code != 200) { http.end(); return; }
+  String payload = http.getString(); http.end();
+
+  JsonDocument filter;
+  filter["result"][0]["update_id"] = true;
+  filter["result"][0]["message"]["chat"]["id"] = true;
+  filter["result"][0]["message"]["text"] = true;
+  JsonDocument doc;
+  if (deserializeJson(doc, payload, DeserializationOption::Filter(filter))) return;
+
+  int64_t allowed = atoll(TG_CHAT_ID);
+  for (JsonObject u : doc["result"].as&lt;JsonArray&gt;()) {
+    tgOffset = u["update_id"].as&lt;int64_t&gt;() + 1;
+    if (!tgPrimed) continue;                                   // تجاهل الرسائل القديمة عند التشغيل
+    if (u["message"]["chat"]["id"].as&lt;int64_t&gt;() != allowed) continue;
+    String cmd = u["message"]["text"] | "";
+    if (cmd.startsWith("/status") || cmd == "حالة" || cmd == "الخزان") notify(statusText());
+    else if (cmd.startsWith("/today") || cmd == "اليوم")
+      notify("📊 اليوم حتى الآن\nدخل: " + n0(todayIn) + " لتر (" + String(todaySupplies) + " مرة)\nاستُهلك: " + n0(todayOut) +
+             " لتر\nدوش: " + String(todayShowers) + " — استخدامات: " + String(todaySessions) + "\nآخر وصول للماء: " + lastSupplyText);
+    else notify("الأوامر:\n/status — حالة الخزان الآن\n/today — ملخص اليوم\n\nأو اكتب: حالة / اليوم");
+  }
+  tgPrimed = true;
+}
+
+// =====================================================================
+//  صفحة الويب المحلية
+// =====================================================================
+const char PAGE[] PROGMEM = R"HTML(&lt;!DOCTYPE html&gt;&lt;html lang="ar" dir="rtl"&gt;&lt;head&gt;&lt;meta charset="utf-8"&gt;
+&lt;meta name="viewport" content="width=device-width,initial-scale=1"&gt;&lt;title&gt;الخزان&lt;/title&gt;&lt;style&gt;
+body{font-family:system-ui,sans-serif;margin:0;background:#f3f7fb;color:#0d1b2a;display:grid;place-items:center;min-height:100vh}
+.c{width:min(92vw,380px);text-align:center}.t{position:relative;height:300px;border:4px solid #0d1b2a;border-radius:28px 28px 16px 16px;overflow:hidden;background:#fff}
+.w{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(#3aa0ff,#0a5bd8);transition:height 1s}
+.p{position:absolute;inset:0;display:grid;place-items:center;font-size:56px;font-weight:800}
+.r{display:flex;justify-content:space-between;margin:14px 4px;font-size:17px}ul{text-align:right;padding:0;list-style:none;font-size:14px;color:#445}
+li{padding:6px 0;border-bottom:1px solid #dde}&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;div class="c"&gt;&lt;h2&gt;خزان الماء&lt;/h2&gt;
+&lt;div class="t"&gt;&lt;div class="w" id="w"&gt;&lt;/div&gt;&lt;div class="p" id="p"&gt;--%&lt;/div&gt;&lt;/div&gt;
+&lt;div class="r"&gt;&lt;span id="l"&gt;&lt;/span&gt;&lt;span id="f"&gt;&lt;/span&gt;&lt;/div&gt;&lt;ul id="e"&gt;&lt;/ul&gt;&lt;/div&gt;&lt;script&gt;
+const $=i=&gt;document.getElementById(i),w=$('w'),p=$('p'),l=$('l'),f=$('f'),e=$('e');
+async function u(){try{const d=await(await fetch('/api')).json();w.style.height=d.pct+'%';p.textContent=Math.round(d.pct)+'%';
+l.textContent=Math.round(d.liters)+' لتر';f.textContent='⬇ '+d.in.toFixed(1)+'  ⬆ '+d.out.toFixed(1)+' ل/د';
+e.innerHTML='';d.events.reverse().forEach(x=&gt;{const i=document.createElement('li');i.textContent=x;e.appendChild(i)})}catch(_){}}
+u();setInterval(u,5000)&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;)HTML";
+
+void handleApi() {
+  JsonDocument d;
+  d["pct"] = isnan(curPct) ? 0 : curPct; d["liters"] = isnan(curLiters) ? 0 : curLiters;
+  d["in"] = inRate; d["out"] = outRate; d["supply"] = supplyOn; d["using"] = useOn;
+  d["todayIn"] = todayIn; d["todayOut"] = todayOut; d["showers"] = todayShowers;
+  JsonArray ev = d["events"].to&lt;JsonArray&gt;();
+  for (int i = 0; i &lt; logLen; i++) ev.add(eventLog[(logHead + i) % LOGMAX]);
+  String out; serializeJson(d, out);
+  server.send(200, "application/json; charset=utf-8", out);
+}
+
+// =====================================================================
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_LED, OUTPUT);
+#if LEVEL_SENSOR == SENSOR_JSN_SR04T
+  pinMode(PIN_TRIG, OUTPUT); pinMode(PIN_ECHO, INPUT);
+#else
+  Serial2.begin(9600, SERIAL_8N1, PIN_A02_RX, PIN_A02_TX);
+#endif
+  if (HAS_IN)  { pinMode(PIN_FLOW_IN, INPUT);  attachInterrupt(digitalPinToInterrupt(PIN_FLOW_IN),  isrIn,  FALLING); }
+  if (HAS_OUT) { pinMode(PIN_FLOW_OUT, INPUT); attachInterrupt(digitalPinToInterrupt(PIN_FLOW_OUT), isrOut, FALLING); }
+
+  WiFi.setHostname(DEVICE_NAME); WiFi.mode(WIFI_STA); WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  for (int i = 0; i &lt; 40 &amp;&amp; WiFi.status() != WL_CONNECTED; i++) { delay(250); digitalWrite(PIN_LED, i &amp; 1); }
+  configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
+
+  if (MDNS.begin(DEVICE_NAME)) MDNS.addService("http", "tcp", 80);
+  server.on("/", [] { server.send(200, "text/html; charset=utf-8", PAGE); });
+  server.on("/api", handleApi);
+  server.begin();
+
+  lastWindowMs = lastValidMs = lastSampleMs = millis();
+  notify("🔌 جهاز الخزان اشتغل. IP: " + WiFi.localIP().toString() + "\nبعد دقيقة أرسل /status لترى الحالة.");
+}
+
+void loop() {
+  uint32_t ms = millis();
+  server.handleClient();
+
+  if (ms - lastSampleMs &gt;= SAMPLE_MS) {
+    lastSampleMs = ms;
+    float d = readDistanceMedian();
+    if (!isnan(d)) { winSum += d; winN++; }
+    digitalWrite(PIN_LED, HIGH); delay(15); digitalWrite(PIN_LED, LOW);
+  }
+
+  if (millis() - lastWindowMs &gt;= WINDOW_MS) analyzeWindow();
+
+  if (WiFi.status() == WL_CONNECTED) {
+    if (qLen &gt; 0 &amp;&amp; (int32_t)(millis() - nextSendMs) &gt;= 0) {
+      if (tgSend(tgQueue[qHead])) { qHead = (qHead + 1) % QMAX; qLen--; nextSendMs = millis() + 1000; }
+      else nextSendMs = millis() + 15000;                        // فشل: أعد المحاولة بعد 15 ثانية
+    }
+    if (millis() - lastTgPollMs &gt;= TG_POLL_MS) { lastTgPollMs = millis(); tgPoll(); }
+  } else if (ms - lastWifiTryMs &gt; 30000) {
+    lastWifiTryMs = ms; WiFi.disconnect(); WiFi.begin(WIFI_SSID, WIFI_PASS);
+  }
+}
+</code></pre>
+    </details>
+  </div>
+</section>
+
+<footer>الرسائل في المحادثة الجانبية مثال من المحاكاة؛ الجهاز الحقيقي يرسل نفس الصيغة. المقاسات في النموذج تقريبية لخزانات بلاستيك واقفة.</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+/* ---------------- static content ---------------- */
+const BOM=[
+ ["لوحة ESP32 DevKit (38 رجل)","العقل: يقرأ الحساسات ويتصل بالواي فاي",6],
+ ["حساس JSN-SR04T مقاوم للماء","يقيس المسافة لسطح الماء من الغطاء",7],
+ ["عدّاد تدفق YF-S201 نص إنش","على أنبوب الدخول: متى وكم دخل",5],
+ ["عدّاد تدفق YF-B10 إنش نحاس","على أنبوب الخروج: كم يستهلك البيت",12],
+ ["محوّل جهد 4 قنوات BSS138","يحمي ESP32 من إشارات 5 فولت",1],
+ ["علبة IP65 بحجم 20×14×8 سم + 4 غدد PG7","تحمي الإلكترونيات من المطر والشمس",6],
+ ["شاحن 5V 2A وسلك USB","الكهرباء",4],
+ ["سلك 3 أسلاك خارجي 10 م","توصيل العدّادين بالصندوق",4],
+ ["ترمينالات، لوحة تثقيب، سيليكون، وصلات أنابيب","التجميع والتركيب",6]];
+const EVT=[
+ ["وصول الماء وانقطاعه","عدّاد الدخول يبدأ يعدّ ثم يتوقف، أو المستوى يرتفع"],
+ ["امتلاء الخزان","المستوى فوق 95% والطوافة سكّرت"],
+ ["الماء قليل 20% و 10%","المسافة من الحساس للماء كبرت"],
+ ["دوش أو حمّام","خروج 4 إلى 16 لتر/دقيقة لمدة 4 إلى 45 دقيقة"],
+ ["حنفية مفتوحة أو سيفون يسرّب","عدّاد الخروج لا يتوقف ساعة كاملة"],
+ ["تسريب من الخزان نفسه","المستوى نزل ليلاً والعدّاد لم يسجّل شيئاً"],
+ ["تقرير يومي","الساعة 9 مساءً: الداخل والمستهلك وعدد مرات الدوش"]];
+const PINS=[
+ ["شاحن 5V (+)","ESP32 VIN، و HV في محوّل الجهد، و VCC للحساس والعدّادين","خط 5 فولت مشترك"],
+ ["شاحن GND (−)","GND في ESP32 ومحوّل الجهد والحساس والعدّادين","أرضي مشترك"],
+ ["ESP32 3V3","LV في محوّل الجهد",""],
+ ["JSN-SR04T Echo","HV1 ← LV1 ← GPIO34","عبر محوّل الجهد"],
+ ["JSN-SR04T Trig","HV4 ← LV4 ← GPIO27","عبر محوّل الجهد"],
+ ["عدّاد الدخول (السلك الأصفر)","HV2 ← LV2 ← GPIO32","الأحمر 5V، الأسود GND"],
+ ["عدّاد الخروج (السلك الأصفر)","HV3 ← LV3 ← GPIO33","الأحمر 5V، الأسود GND"],
+ ["بديل: A02YYUW TX","GPIO16 مباشرة","يعمل على 3.3V، بدون محوّل"]];
+const STEPS=[
+ ["مكان الحساس","على سطح الخزان، بعيداً 20 سم على الأقل عن مدخل الماء والطوافة حتى لا يقيس رذاذ الماء، وبعيداً عن الجدار والأضلاع.","sensor"],
+ ["الثقب والتثبيت","اثقب فتحة بقطر الحساس (حوالي 22 مم)، ركّبه عمودياً تماماً ووجهه للأسفل، وسدّ حوله بالسيليكون. يجب أن يبقى 25 سم على الأقل بين الحساس وأعلى مستوى للماء.","sensor"],
+ ["الصندوق","ثبّته على عمود أو على قاعدة الخزان في الظل، والغدد للأسفل. سلك الحساس طوله 2.5 م، فاجعل الصندوق قريباً.","box"],
+ ["عدّاد الدخول","على أنبوب الإسالة قبل الطوافة، والسهم المرسوم عليه باتجاه الخزان. استعمل وصلات (رَكَب) لسهولة الفك.","pipes"],
+ ["عدّاد الخروج","بعد محبس الخروج، والسهم باتجاه البيت. اختر مقاس إنش حتى لا يضعف ضغط الماء النازل بالجاذبية.","pipes"],
+ ["التوصيل والإغلاق","أدخل الأسلاك من الغدد، وصّل حسب المخطط، واترك انحناءة للسلك تحت الصندوق حتى لا يدخل ماء المطر.","open"]];
+const SETUP=[
+ ["ثبّت Arduino IDE","أضف حزمة esp32 من Boards Manager، ومكتبة ArduinoJson من Library Manager."],
+ ["أنشئ بوت تيليجرام","افتح ‎@BotFather‎ وأرسل ‎/newbot‎ وانسخ التوكن. ثم أرسل أي رسالة لبوتك وافتح رابط ‎getUpdates‎ لتأخذ رقم الـ chat id."],
+ ["عدّل config.h","اسم الواي فاي وكلمة السر، التوكن والـ chat id، وسعة الخزان."],
+ ["عايِر المستوى","قِس بالمتر المسافة من وجه الحساس إلى الماء والخزان مليان، ثم وهو شبه فاضي، واكتبها في ‎DIST_FULL_CM‎ و ‎DIST_EMPTY_CM‎."],
+ ["عايِر العدّادين","املأ سطلاً 10 لتر من الحنفية واقرأ عدد النبضات من شاشة Serial، ثم اقسمه على 10 واكتب الناتج مكان ‎PULSES_PER_L‎."],
+ ["جرّب","أرسل للبوت ‎/status‎ أو كلمة «حالة». ومن جوالك على نفس الواي فاي افتح ‎tank.local‎ لترى صفحة الخزان."]];
+const TIPS=[
+ ["الحساس والبخار","في الصيف يتكثف البخار على وجه الحساس فيعطي قراءات خاطئة. الكود يأخذ الوسيط من 5 قراءات ويتجاهل الشاذة، وينبّهك إذا توقف الحساس. إن تكرر ذلك فاستعمل A02YYUW (حوالي 15 دولار) أو حساس ضغط غاطس."],
+ ["الكهرباء دائمة","الجهاز يقرأ كل ثانيتين ليكتشف الدوش والتسريب، لذلك يحتاج شاحناً موصولاً دائماً. إذا لم تتوفر كهرباء على السطح ضع بطارية احتياط صغيرة (Power bank) تشحن وتشغّل في نفس الوقت."],
+ ["الواي فاي على السطح","افحص قوة الإشارة بجوالك عند الخزان. إذا كانت ضعيفة: مقوّي إشارة، أو ESP32 بهوائي خارجي (ESP32-WROOM-32U)."]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+$('bom').innerHTML=BOM.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${r[2]}$</td></tr>`).join('');
+$('bomT').textContent='حوالي '+BOM.reduce((a,r)=>a+r[2],0)+'$';
+$('evt').innerHTML=EVT.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td></tr>`).join('');
+$('pins').innerHTML=PINS.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+$('steps').innerHTML=STEPS.map(r=>`<li><div><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div><button type="button" class="btn" data-go="${r[2]}">اعرضه</button></li>`).join('');
+$('setup').innerHTML=SETUP.map(r=>`<li><div><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div></li>`).join('');
+$('tips').innerHTML=TIPS.map(r=>`<div class="card"><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div>`).join('');
+
+document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',async e=>{
+  e.preventDefault();e.stopPropagation();
+  try{await navigator.clipboard.writeText($(b.dataset.c).textContent);b.textContent='تم النسخ';}
+  catch(_){const r=document.createRange();r.selectNodeContents($(b.dataset.c));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='حدّد ثم انسخ';}
+  setTimeout(()=>b.textContent='نسخ',1800);
+}));
+
+/* ---------------- wiring diagram ---------------- */
+(function wiring(){
+  const C={v5:'#e5322d',v3:'#f08c00',g:'#3a4651',s:'#1971c2',fi:'#2f9e44',fo:'#9c36b5'};
+  const box=(x,y,w,h,fill,title,sub)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}"/><text x="${x+w/2}" y="${y-10}" text-anchor="middle" font-weight="600">${title}</text>${sub?`<text class="m" x="${x+w/2}" y="${y+h+20}" text-anchor="middle">${sub}</text>`:''}`;
+  const pin=(x,y,t,side)=>`<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#2b3640"/><text class="pin w" x="${x+(side==='r'?-9:9)}" y="${y+4}" text-anchor="${side==='r'?'end':'start'}">${t}</text>`;
+  const w=(pts,c)=>`<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const flag=(x,y,t,c,up)=>w([[x,y],[x,up?y-18:y+18]],c)+`<text class="pin" x="${x}" y="${up?y-24:y+32}" text-anchor="middle" style="fill:${c}">${t}</text>`;
+  const inner=(x,y,t)=>`<text class="pin w" x="${x}" y="${y}" text-anchor="middle">${t}</text>`;
+  let s='';
+  s+=box(60,160,150,110,'#495057','شاحن 5 فولت','من مقبس الكهرباء');
+  s+=pin(210,190,'5V +','r')+pin(210,240,'GND −','r');
+  s+=box(380,70,150,330,'#1d2b3a','ESP32 DevKit','داخل الصندوق');
+  s+=`<rect x="415" y="90" width="80" height="58" rx="4" fill="#b9c2ca"/><text class="pin" x="455" y="124" text-anchor="middle" style="fill:#1d2b3a">WROOM</text>`;
+  [['VIN',190],['GND',240],['3V3',290]].forEach(p=>s+=pin(380,p[1],p[0],'l'));
+  [['GPIO27',180],['GPIO34',220],['GPIO32',260],['GPIO33',300]].forEach(p=>s+=pin(530,p[1],p[0],'r'));
+  s+=box(610,150,110,190,'#1864ab','محوّل الجهد','');
+  [['LV4','HV4',180],['LV1','HV1',220],['LV2','HV2',260],['LV3','HV3',300]].forEach(r=>{s+=pin(610,r[2],r[0],'l');s+=pin(720,r[2],r[1],'r');});
+  s+=inner(665,330,'BSS138');
+  s+=box(800,40,130,100,'#2b8a3e','JSN-SR04T','لوحة الحساس');
+  s+=pin(800,70,'TRIG','l')+pin(800,95,'ECHO','l')+inner(880,125,'VCC 5V · GND');
+  s+=box(800,200,130,80,'#212529','عدّاد الدخول','YF-S201');
+  s+=pin(800,240,'SIG','l')+inner(880,266,'5V · GND');
+  s+=box(800,340,130,80,'#a07a2c','عدّاد الخروج','YF-B10');
+  s+=pin(800,380,'SIG','l')+inner(880,406,'5V · GND');
+  s+=w([[214,190],[376,190]],C.v5)+w([[214,240],[376,240]],C.g);
+  s+=w([[376,290],[350,290],[350,436],[630,436],[630,344]],C.v3);
+  s+=`<text class="pin" x="490" y="452" text-anchor="middle" style="fill:${C.v3}">3.3V → LV</text>`;
+  s+=flag(665,344,'GND',C.g,false)+flag(705,344,'5V',C.v5,false);
+  s+=w([[534,180],[606,180]],C.s)+w([[724,180],[760,180],[760,70],[796,70]],C.s);
+  s+=w([[534,220],[606,220]],C.s)+w([[724,220],[775,220],[775,95],[796,95]],C.s);
+  s+=w([[534,260],[606,260]],C.fi)+w([[724,260],[760,260],[760,240],[796,240]],C.fi);
+  s+=w([[534,300],[606,300]],C.fo)+w([[724,300],[760,300],[760,380],[796,380]],C.fo);
+  $('wire').innerHTML=s;
+})();
+
+/* ---------------- simulation state ---------------- */
+const SIZES={1000:{D:1.10,H:1.25},2000:{D:1.40,H:1.50},3000:{D:1.60,H:1.75}};
+const S={cap:2000,L:620,t:6*60+30,speed:5,supply:true,inR:0,outR:0,shower:0,tap:false,
+  supplyOn:false,supStart:0,supL:0,supPct:0,quiet:false,useOn:false,useStart:0,useL:0,cont:0,contAl:false,low:false,crit:false,full:false,showerAt:6*60+45};
+const pct=()=>S.L/S.cap*100;
+const hh=t=>{t=((Math.floor(t)%1440)+1440)%1440;return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')};
+const r0=v=>Math.round(v), r1=v=>v.toFixed(1);
+const bar=p=>{const f=Math.round(p/10);return '🟦'.repeat(f)+'⬜'.repeat(10-f)};
+const msgs=$('msgs');
+function say(text,al,time){
+  const d=document.createElement('div');d.className='msg'+(al?' al':'');
+  d.textContent=text;const tm=document.createElement('time');tm.textContent=time||hh(S.t);d.appendChild(tm);
+  msgs.appendChild(d);while(msgs.children.length>40)msgs.removeChild(msgs.children[1]);
+  msgs.scrollTop=msgs.scrollHeight;
+}
+(function seed(){
+  const d=document.createElement('div');d.className='day';d.textContent='أمس';msgs.appendChild(d);
+  say('⛔ الماء انقطع الساعة 08:12\nدخل 940 لتر خلال 63 دقيقة\nالخزان 41% ← 88%',false,'08:12');
+  say('⚠️ الماء قليل: الخزان 20% (400 لتر)\n'+bar(20),true,'19:47');
+  say('📊 تقرير اليوم\nالخزان الآن 18% (360 لتر)\n'+bar(18)+'\nدخل: 940 لتر (1 مرة)\nاستُهلك: 1310 لتر\nدوش: 3 — استخدامات: 11\nآخر وصول للماء: 07:09 ← 08:12 (+940 لتر)',false,'21:00');
+  const d2=document.createElement('div');d2.className='day';d2.textContent='اليوم';msgs.appendChild(d2);
+})();
+
+function stepSim(dm){
+  const t0=S.t;S.t+=dm;
+  if(S.showerAt!==null&&t0<S.showerAt&&S.t>=S.showerAt){S.shower=12;S.showerAt=null;}
+  const fullL=S.cap;
+  S.inR=(S.supply&&S.L<fullL*0.999)?15:0;
+  S.outR=(S.shower>0?9:0)+(S.tap?1.6:0);
+  S.L=Math.max(0,Math.min(fullL,S.L+(S.inR-S.outR)*dm));
+  if(S.shower>0)S.shower=Math.max(0,S.shower-dm);
+  const p=pct();
+  // supply events
+  if(!S.supplyOn&&S.inR>0){S.supplyOn=true;S.supStart=S.t;S.supL=0;S.supPct=p;S.quiet=p>=88;
+    if(!S.quiet)say('💧 الماء وصل الساعة '+hh(S.t)+'\nالخزان '+r0(p)+'% — معدل الدخول 15.0 لتر/دقيقة');}
+  if(S.supplyOn){S.supL+=S.inR*dm;
+    if(S.inR===0){S.supplyOn=false;
+      if(!S.quiet){const full=p>=92;say((full?'✅ توقف الدخول لأن الخزان امتلأ':'⛔ الماء انقطع')+' الساعة '+hh(S.t)+'\nدخل '+r0(S.supL)+' لتر خلال '+r0(S.t-S.supStart)+' دقيقة\nالخزان '+r0(S.supPct)+'% ← '+r0(p)+'%',!full);}}}
+  // usage sessions
+  if(S.outR>0){if(!S.useOn){S.useOn=true;S.useStart=S.t;S.useL=0;}S.useL+=S.outR*dm;}
+  else if(S.useOn){S.useOn=false;const dur=Math.max(1,S.t-S.useStart);
+    if(S.useL>=40){const sh=dur>=4&&dur<=45&&S.useL/dur>=4;say((sh?'🚿 دوش / حمّام':'💧 استخدام ماء')+'\n'+r0(S.useL)+' لتر خلال '+r0(dur)+' دقيقة ('+hh(S.useStart)+' ← '+hh(S.t)+')\nالمعدل '+r1(S.useL/dur)+' لتر/دقيقة\nالخزان الآن '+r0(p)+'%');}}
+  // continuous flow
+  if(S.outR>0){S.cont+=dm;if(S.cont>=60&&!S.contAl){S.contAl=true;say('⚠️ الماء يجري بدون توقف منذ 60 دقيقة ('+r0(S.useL)+' لتر)\nاحتمال حنفية مفتوحة، سيفون يسرّب، أو تسريب في الأنابيب.\nالمعدل الآن '+r1(S.outR)+' لتر/دقيقة',true);}}
+  else{S.cont=0;S.contAl=false;}
+  // levels
+  if(p<=10&&!S.crit){S.crit=S.low=true;say('🚨 الماء على وشك أن يخلص! الخزان '+r0(p)+'% ('+r0(S.L)+' لتر)\n'+bar(p),true);}
+  else if(p<=20&&!S.low){S.low=true;say('⚠️ الماء قليل: الخزان '+r0(p)+'% ('+r0(S.L)+' لتر)\n'+bar(p),true);}
+  if(p>20)S.crit=false;if(p>30)S.low=false;
+  if(p>=95&&!S.full){S.full=true;if(!S.supplyOn)say('✅ الخزان امتلأ '+r0(p)+'% ('+r0(S.L)+' لتر)');}
+  if(p<85)S.full=false;
+}
+
+const rPct=$('rPct'),rLit=$('rLit'),rBar=$('rBar'),rIn=$('rIn'),rOut=$('rOut'),rClk=$('rClk'),rChip=$('rChip'),lvl=$('lvl');
+let dragging=false;
+function readout(){
+  const p=pct();rPct.textContent=r0(p)+'%';rLit.textContent=r0(S.L)+' من '+S.cap+' لتر';
+  rBar.firstElementChild.style.width=p.toFixed(1)+'%';rBar.classList.toggle('low',p<=20);
+  rIn.textContent=r1(S.inR)+' ل/د';rOut.textContent=r1(S.outR)+' ل/د';rClk.textContent=hh(S.t);
+  const st=[];if(S.inR>0)st.push('الماء واصل الآن');if(S.shower>0)st.push('دوش');if(S.tap)st.push('حنفية مفتوحة');
+  rChip.textContent=st.join(' · ')||(S.supply?'الطوافة مسكّرة':'لا يوجد ماء من الإسالة');
+  rChip.classList.toggle('al',S.tap||p<=20);
+  if(!dragging)lvl.value=r0(p);
+  $('bSupply').classList.toggle('on',S.supply);$('bCut').classList.toggle('on',!S.supply);
+  $('bShower').classList.toggle('on',S.shower>0);$('bTap').classList.toggle('on',S.tap);
+}
+$('bSupply').onclick=()=>{S.supply=true;readout();};
+$('bCut').onclick=()=>{S.supply=false;stepSim(0);readout();};
+$('bShower').onclick=()=>{S.shower=12;stepSim(0);readout();};
+$('bTap').onclick=()=>{S.tap=!S.tap;stepSim(0);readout();};
+lvl.addEventListener('input',()=>{dragging=true;S.L=lvl.value/100*S.cap;readout();});
+lvl.addEventListener('change',()=>{dragging=false;});
+const segSet=(g,b)=>g.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+$('speeds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet($('speeds'),b);S.speed=+b.dataset.x;});
+
+/* ---------------- 3D ---------------- */
+const stage=$('stage');
+let api=null;
+function boot(){
+  if(!window.THREE||!THREE.OrbitControls){$('loading').textContent='تعذّر تحميل مكتبة العرض ثلاثي الأبعاد. باقي الصفحة يعمل.';return;}
+  $('loading').remove();
+  const T=THREE;
+  const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  stage.prepend(renderer.domElement);
+  const scene=new T.Scene();
+  const cam=new T.PerspectiveCamera(36,1,0.01,80);
+  const ctr=new T.OrbitControls(cam,renderer.domElement);
+  ctr.enableDamping=true;ctr.dampingFactor=0.08;ctr.maxPolarAngle=Math.PI*0.49;ctr.minDistance=0.15;ctr.maxDistance=14;
+  const hemi=new T.HemisphereLight(0xeaf4ff,0x8a7f70,0.75);scene.add(hemi);
+  const sun=new T.DirectionalLight(0xffffff,0.95);sun.position.set(4,7,3);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-5,right:5,top:5,bottom:-5,near:1,far:20});sun.shadow.bias=-0.0006;scene.add(sun);
+  const M=(c,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:0.7,metalness:0},o));
+  const mat={roof:M(0xcfc6b8,{roughness:0.95}),wall:M(0xe2dbcf,{roughness:0.95}),steel:M(0x7d8790,{metalness:0.6,roughness:0.45}),
+    pipe:M(0xa9b2ba,{roughness:0.5}),black:M(0x1b1f23,{roughness:0.55}),brass:M(0xb8913a,{metalness:0.75,roughness:0.35}),
+    box:M(0xe9ecef,{roughness:0.45}),lid:M(0xdfe3e7,{roughness:0.4}),red:M(0xd9342b),cable:M(0x15181b,{roughness:0.6}),
+    tank:M(0xe9f1f6,{transparent:true,opacity:0.32,depthWrite:false,side:T.DoubleSide,roughness:0.35}),
+    rib:M(0xd8e3ea,{transparent:true,opacity:0.5,depthWrite:false}),cap:M(0x1d5fa8,{roughness:0.5}),
+    water:M(0x1f7fe0,{transparent:true,opacity:0.78,roughness:0.15,metalness:0.1}),wtop:M(0x67b3ff,{transparent:true,opacity:0.85,roughness:0.08}),
+    beam:new T.MeshBasicMaterial({color:0x34c3ff,transparent:true,opacity:0.12,depthWrite:false}),
+    ring:new T.MeshBasicMaterial({color:0x34c3ff,transparent:true,opacity:0.7,depthWrite:false,side:T.DoubleSide}),
+    drop:new T.MeshBasicMaterial({color:0x3aa0ff}),stream:M(0x6fb8ff,{transparent:true,opacity:0.55,depthWrite:false}),
+    pcb:M(0x1d2b3a),pcbG:M(0x1f6f43),pcbB:M(0x1864ab),silver:M(0xc3cbd2,{metalness:0.8,roughness:0.3}),term:M(0x1f8f5a),
+    led:new T.MeshBasicMaterial({color:0x2f9bff})};
+  const add=(g,geo,m,pos,parent,shadow=true)=>{const o=new T.Mesh(geo,m);if(pos)o.position.set(...pos);o.castShadow=shadow;o.receiveShadow=true;(parent||g).add(o);return o;};
+  // static roof
+  const world=new T.Group();scene.add(world);
+  add(world,new T.BoxGeometry(9,0.2,9),mat.roof,[0,-0.1,0]);
+  add(world,new T.BoxGeometry(9,0.9,0.2),mat.wall,[0,0.45,-4.4]);
+  add(world,new T.BoxGeometry(0.2,0.9,9),mat.wall,[-4.4,0.45,0]);
+  // rounded-corner path
+  function pathFrom(pts,r=0.07){
+    const P=pts.map(p=>new T.Vector3(...p)),cp=new T.CurvePath();let prev=P[0].clone();
+    for(let i=1;i<P.length;i++){const a=P[i],n=P[i+1];
+      if(!n){cp.add(new T.LineCurve3(prev.clone(),a.clone()));break;}
+      const d1=a.clone().sub(P[i-1]).normalize(),d2=n.clone().sub(a).normalize();
+      const rr=Math.min(r,a.distanceTo(P[i-1])/2,a.distanceTo(n)/2);
+      const s=a.clone().addScaledVector(d1,-rr),e=a.clone().addScaledVector(d2,rr);
+      if(prev.distanceTo(s)>1e-4)cp.add(new T.LineCurve3(prev.clone(),s));
+      cp.add(new T.QuadraticBezierCurve3(s,a.clone(),e));prev=e;}
+    return cp;}
+  const tube=(g,pts,rad,m,r)=>{const c=pathFrom(pts,r);add(g,new T.TubeGeometry(c,Math.max(40,pts.length*24),rad,10,false),m);return c;};
+  const vY=new T.Vector3(0,1,0);
+  function labelTex(){const c=document.createElement('canvas');c.width=256;c.height=128;const x=c.getContext('2d');
+    x.fillStyle='#0f62c9';x.fillRect(0,0,256,128);x.fillStyle='#fff';x.textAlign='center';x.direction='rtl';
+    x.font='600 34px "IBM Plex Sans Arabic",sans-serif';x.fillText('مراقب الخزان',128,58);x.font='26px sans-serif';x.fillText('ESP32 · Wi-Fi',128,98);
+    return new T.CanvasTexture(c);}
+  let rig=null;
+  const tags=[];const tagLayer=stage;
+  function tag(text,anchor,set,cls=''){const el=document.createElement('div');el.className='tag '+cls;el.textContent=text;tagLayer.appendChild(el);tags.push({el,anchor,set});}
+  function clearTags(){tags.splice(0).forEach(t=>t.el.remove());}
+  function build(cap){
+    if(rig){scene.remove(rig.g);rig.g.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
+    clearTags();
+    const {D,H}=SIZES[cap],R=D/2,g=new T.Group();scene.add(g);
+    const sH=0.42, dome=0.24, Hw=H-dome, lidR=0.19, base=sH+0.04;
+    const topY=r=>base+Hw+dome*Math.min(1,Math.max(0,(R-r)/(R-lidR)));
+    // stand
+    const s=R*0.82;
+    add(g,new T.BoxGeometry(2*s+0.1,0.04,2*s+0.1),mat.steel,[0,sH+0.02,0]);
+    [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(([a,b])=>add(g,new T.BoxGeometry(0.05,sH,0.05),mat.steel,[a*s,sH/2,b*s]));
+    // tank
+    const prof=[[0,0],[R-0.03,0],[R,0.03],[R,Hw],[R*0.97,Hw+dome*0.18],[lidR+0.06,Hw+dome*0.92],[lidR,Hw+dome],[0,Hw+dome]].map(p=>new T.Vector2(p[0],p[1]));
+    const tank=add(g,new T.LatheGeometry(prof,72),mat.tank,[0,base,0],null,false);tank.renderOrder=3;
+    for(let i=1;i<5;i++){const rb=add(g,new T.TorusGeometry(R+0.004,0.012,8,72),mat.rib,[0,base+Hw*i/5,0],null,false);rb.rotation.x=Math.PI/2;rb.renderOrder=3;}
+    add(g,new T.CylinderGeometry(lidR,lidR+0.01,0.06,40),mat.cap,[0,base+Hw+dome+0.03,0]);
+    // water
+    const wMaxH=Hw*0.95, wMin=0.01;
+    const water=add(g,new T.CylinderGeometry(R-0.012,R-0.012,1,72).translate(0,0.5,0),mat.water,[0,base+0.005,0],null,false);water.renderOrder=1;
+    const wtop=add(g,new T.CircleGeometry(R-0.013,72).rotateX(-Math.PI/2),mat.wtop,[0,0,0],null,false);wtop.renderOrder=2;
+    // sensor probe on shoulder, front side
+    const pr=R*0.62, pAng=Math.PI*0.32, px=Math.cos(pAng)*pr, pz=Math.sin(pAng)*pr, py=topY(pr);
+    const probe=new T.Group();probe.position.set(px,py,pz);g.add(probe);
+    add(probe,new T.CylinderGeometry(0.045,0.045,0.018,24),mat.black,[0,0.004,0]);
+    add(probe,new T.CylinderGeometry(0.014,0.014,0.06,16),mat.black,[0,0.04,0]);
+    add(probe,new T.CylinderGeometry(0.0115,0.0115,0.05,20),mat.silver,[0,-0.03,0]);
+    // beam
+    const beamTop=py-0.055;
+    const beam=add(g,new T.ConeGeometry(1,1,32,1,true),mat.beam,[px,0,pz],null,false);beam.renderOrder=4;
+    const rings=[0,1,2].map(()=>{const m=add(g,new T.RingGeometry(0.85,1,40).rotateX(-Math.PI/2),mat.ring,[px,0,pz],null,false);m.renderOrder=5;return m;});
+    // inlet pipe (from parapet on the left, riser, into the tank top)
+    const iy=base+Hw-0.07, ix=-R-0.32;
+    const inPts=[[-4.25,0.55,-1.2],[-3.9,0.55,-1.2],[-3.9,0.06,-1.2],[ix,0.06,-1.2],[ix,0.06,0],[ix,iy,0],[-R+0.06,iy,0]];
+    const inCurve=tube(g,inPts,0.022,mat.pipe,0.09);
+    // float valve
+    add(g,new T.CylinderGeometry(0.03,0.03,0.08,16).rotateZ(Math.PI/2),mat.brass,[-R+0.1,iy,0]);
+    const ball=add(g,new T.SphereGeometry(0.055,24,16),mat.red,[-R+0.38,iy-0.2,0]);
+    const arm=add(g,new T.CylinderGeometry(0.006,0.006,1,8),mat.brass,[0,0,0]);
+    const stream=add(g,new T.CylinderGeometry(0.014,0.02,1,12).translate(0,-0.5,0),mat.stream,[-R+0.15,iy-0.03,0],null,false);stream.renderOrder=4;
+    // inlet meter (YF-S201, black) on the riser
+    const mInY=0.78;
+    const mIn=new T.Group();mIn.position.set(ix,mInY,0);g.add(mIn);
+    add(mIn,new T.CylinderGeometry(0.034,0.034,0.1,20),mat.black);
+    add(mIn,new T.BoxGeometry(0.04,0.05,0.05),mat.black,[0.035,0,0]);
+    [-0.06,0.06].forEach(y=>add(mIn,new T.CylinderGeometry(0.028,0.028,0.022,6),mat.brass,[0,y,0]));
+    // outlet pipe (bottom, right side, valve + brass meter, down into the roof)
+    const oy=base+0.07, ox=R+0.5;
+    const outPts=[[R-0.02,oy,0],[ox,oy,0],[ox,0.07,0],[ox+1.0,0.07,0],[ox+1.0,-0.35,0]];
+    const outCurve=tube(g,outPts,0.026,mat.pipe,0.09);
+    const valve=new T.Group();valve.position.set(R+0.12,oy,0);g.add(valve);
+    add(valve,new T.CylinderGeometry(0.036,0.036,0.07,16).rotateZ(Math.PI/2),mat.brass);
+    add(valve,new T.CylinderGeometry(0.006,0.006,0.06,8),mat.steel,[0,0.04,0]);
+    add(valve,new T.BoxGeometry(0.1,0.012,0.03),mat.red,[0,0.072,0]);
+    const mOut=new T.Group();mOut.position.set(R+0.31,oy,0);g.add(mOut);
+    add(mOut,new T.CylinderGeometry(0.042,0.042,0.12,20).rotateZ(Math.PI/2),mat.brass);
+    add(mOut,new T.BoxGeometry(0.05,0.05,0.05),mat.black,[0,0.05,0]);
+    // pole + device box in front of the tank
+    const poleX=0.42, poleZ=R+0.42, bw=0.2,bh=0.14,bd=0.08, by=1.05;
+    add(g,new T.CylinderGeometry(0.022,0.022,1.25,14),mat.steel,[poleX,0.625,poleZ]);
+    add(g,new T.CylinderGeometry(0.09,0.09,0.04,20),mat.steel,[poleX,0.02,poleZ]);
+    const box=new T.Group();box.position.set(poleX,by,poleZ+0.022+bd/2);g.add(box);
+    add(box,new T.BoxGeometry(bw,bh,0.006),mat.box,[0,0,-bd/2+0.003]);
+    add(box,new T.BoxGeometry(bw,0.006,bd),mat.box,[0,bh/2-0.003,0]);
+    add(box,new T.BoxGeometry(bw,0.006,bd),mat.box,[0,-bh/2+0.003,0]);
+    add(box,new T.BoxGeometry(0.006,bh,bd),mat.box,[bw/2-0.003,0,0]);
+    add(box,new T.BoxGeometry(0.006,bh,bd),mat.box,[-bw/2+0.003,0,0]);
+    const lid=new T.Group();box.add(lid);
+    add(lid,new T.BoxGeometry(bw+0.006,bh+0.006,0.012),mat.lid,[0,0,bd/2]);
+    const plate=new T.Mesh(new T.PlaneGeometry(0.11,0.055),new T.MeshBasicMaterial({map:labelTex()}));plate.position.set(-0.02,0.01,bd/2+0.0065);lid.add(plate);
+    const led=new T.Mesh(new T.SphereGeometry(0.006,12,8),mat.led);led.position.set(0.07,0.035,bd/2+0.006);lid.add(led);
+    const glands=[-0.06,-0.02,0.02,0.06].map(x=>{const o=add(box,new T.CylinderGeometry(0.009,0.011,0.02,12),mat.black,[x,-bh/2-0.01,0]);return o;});
+    // internals
+    const inside=new T.Group();box.add(inside);const iz=-bd/2+0.01;
+    add(inside,new T.BoxGeometry(0.17,0.11,0.002),M(0xc7a777),[0,0.002,iz]);
+    const esp=new T.Group();esp.position.set(-0.035,0.02,iz+0.004);inside.add(esp);
+    add(esp,new T.BoxGeometry(0.052,0.028,0.0016),mat.pcb);
+    add(esp,new T.BoxGeometry(0.018,0.025,0.003),mat.silver,[-0.012,0,0.002]);
+    add(esp,new T.BoxGeometry(0.008,0.006,0.003),mat.silver,[0.024,0,0.002]);
+    const jsn=add(inside,new T.BoxGeometry(0.041,0.028,0.0016),mat.pcbG,[0.05,0.022,iz+0.004]);
+    add(inside,new T.CylinderGeometry(0.004,0.004,0.006,10).rotateX(Math.PI/2),mat.silver,[0.06,0.028,iz+0.008]);
+    const shf=add(inside,new T.BoxGeometry(0.016,0.013,0.0016),mat.pcbB,[0.015,-0.022,iz+0.004]);
+    const term=add(inside,new T.BoxGeometry(0.1,0.012,0.012),mat.term,[0,-0.042,iz+0.008]);
+    [[-0.035,0.006,'#e5322d'],[-0.01,-0.015,'#1971c2'],[0.03,0.01,'#2f9e44']].forEach(([x,y,c])=>{
+      tube(inside,[[x,y,iz+0.006],[x,y-0.02,iz+0.012],[x+0.01,-0.036,iz+0.014]],0.0013,M(new T.Color(c)),0.005);});
+    // cables (black)
+    const bx=poleX, bz=poleZ+0.022+bd/2, gy=by-bh/2-0.02;
+    tube(g,[[bx-0.06,gy,bz],[bx-0.06,gy-0.12,bz],[bx-0.12,gy-0.12,bz-0.02],[px,gy-0.06,R+0.03],[px,base+Hw*0.85,R+0.03],[px,base+Hw,Math.max(pz+0.02,R*0.9)],[px,py+0.02,pz+0.06],[px,py+0.07,pz]],0.006,mat.cable,0.05);
+    tube(g,[[bx-0.02,gy,bz],[bx-0.02,0.05,bz],[bx-0.02,0.02,bz-0.1],[ix+0.07,0.02,bz-0.1],[ix+0.07,0.02,0.06],[ix+0.07,mInY,0.06],[ix+0.035,mInY,0.03]],0.006,mat.cable,0.06);
+    tube(g,[[bx+0.02,gy,bz],[bx+0.02,0.03,bz],[R+0.31,0.03,bz],[R+0.31,0.03,0.08],[R+0.31,oy+0.05,0.08],[R+0.31,oy+0.05,0.03]],0.006,mat.cable,0.06);
+    const sockX=2.4,sockZ=-4.28;
+    add(g,new T.BoxGeometry(0.12,0.12,0.05),mat.box,[sockX,0.6,sockZ]);
+    tube(g,[[bx+0.06,gy,bz],[bx+0.06,0.03,bz],[sockX,0.03,bz],[sockX,0.03,sockZ+0.05],[sockX,0.55,sockZ+0.05]],0.006,mat.cable,0.08);
+    // flow particles
+    const dropGeo=new T.SphereGeometry(0.012,8,6);
+    const mkDrops=(curve,n)=>({curve,len:curve.getLength(),off:0,m:Array.from({length:n},()=>{const o=new T.Mesh(dropGeo,mat.drop);o.visible=false;g.add(o);return o;})});
+    const dIn=mkDrops(inCurve,26),dOut=mkDrops(outCurve,20);
+    // anchors
+    const A=(x,y,z)=>{const o=new T.Object3D();o.position.set(x,y,z);g.add(o);return o;};
+    const An=(parent,x,y,z)=>{const o=new T.Object3D();o.position.set(x,y,z);parent.add(o);return o;};
+    tag('حساس المستوى',A(px,py+0.08,pz),['all','sensor'],'hot');
+    tag('صندوق الجهاز',A(bx,by+bh/2+0.01,bz),['all','pipes']);
+    tag('عدّاد دخول الماء',A(ix,mInY+0.07,0),['all','pipes']);
+    tag('عدّاد خروج الماء',A(R+0.31,oy+0.08,0),['all','pipes']);
+    tag('الطوافة',A(0,0,0),['sensor','pipes'],'minor');
+    tag('من خط الإسالة',A(-3.9,0.6,-1.2),['all'],'minor');
+    tag('إلى البيت',A(ox+1.0,0.1,0),['all','pipes'],'minor');
+    tag('كهرباء 5V',A(sockX,0.68,sockZ),['all'],'minor');
+    tag('محبس',A(R+0.12,oy+0.09,0),['pipes'],'minor');
+    tag('موجات صوتية ترتد من سطح الماء',A(0,0,0),['sensor'],'minor');
+    tag('سلك الحساس 2.5 م',A(px,base+Hw*0.6,R+0.03),['sensor','box'],'minor');
+    tag('غدد مانعة للماء',An(box,0,-bh/2-0.03,0),['box','open'],'minor');
+    tag('لمبة الحالة',An(lid,0.07,0.045,bd/2),['box'],'minor');
+    tag('ESP32 + واي فاي',An(esp,0,0.02,0.004),['open']);
+    tag('لوحة الحساس',An(inside,0.05,0.042,iz+0.004),['open']);
+    tag('محوّل الجهد',An(inside,0.015,-0.012,iz+0.004),['open'],'minor');
+    tag('ترمينال التوصيل',An(inside,-0.03,-0.033,iz+0.012),['open'],'minor');
+    const floatTag=tags[4], beamTag=tags[9];
+    rig={g,R,H,base,Hw,wMaxH,wMin,water,wtop,px,pz,beamTop,beam,rings,ball,arm,stream,iy,dIn,dOut,lid,inside,led,floatTag,beamTag,
+      box:new T.Vector3(bx,by,bz),probe:new T.Vector3(px,py,pz),mIn:new T.Vector3(ix,mInY,0),mOut:new T.Vector3(R+0.31,oy,0)};
+    applyView(view,true);
+  }
+  // views
+  let view='all',tw=null,lidT=0,lidGoal=0;
+  function presets(){
+    const r=rig,s=r.H/1.5,k=stage.clientWidth<stage.clientHeight*1.1?1.3:0.88,kc=Math.max(1,k);
+    return{
+      all:{p:[(1.7*s+0.5)*k,(2.2*s+0.5)*k,(4.6*s+0.9)*k],t:[0.1,0.7*s,0.2]},
+      sensor:{p:[r.px+0.9*kc,r.base+r.Hw+0.9*kc,r.pz+1.5*kc],t:[r.px*0.6,r.base+r.Hw*0.55,r.pz*0.6]},
+      box:{p:[r.box.x+0.3*kc,r.box.y+0.12*kc,r.box.z+0.62*kc],t:[r.box.x,r.box.y-0.02,r.box.z]},
+      open:{p:[r.box.x-0.06*kc,r.box.y+0.07*kc,r.box.z+0.36*kc*kc],t:[r.box.x+0.05,r.box.y-0.005,r.box.z-0.02]},
+      pipes:{p:[0.9*k,1.9*s*k,(3.6*s+0.8)*k],t:[0.45,0.55,0]}};
+  }
+  function applyView(v,instant){
+    view=v;lidGoal=v==='open'?1:0;const p=presets()[v];
+    const from={p:cam.position.clone(),t:ctr.target.clone()};
+    const to={p:new T.Vector3(...p.p),t:new T.Vector3(...p.t)};
+    if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){cam.position.copy(to.p);ctr.target.copy(to.t);tw=null;}
+    else tw={from,to,k:0};
+    tags.forEach(t=>t.el.style.opacity=t.set.includes(v)?'1':'0');
+  }
+  function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();}
+  const ro=new ResizeObserver(resize);ro.observe(stage);
+  function themeColors(){const dark=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';
+    mat.roof.color.set(dark?0x5a554e:0xcfc6b8);mat.wall.color.set(dark?0x6a645b:0xe2dbcf);hemi.intensity=dark?0.45:0.75;sun.intensity=dark?0.55:0.95;}
+  themeColors();
+  const mo=new MutationObserver(themeColors);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change',themeColors);
+  const v3=new T.Vector3();
+  let last=performance.now(),acc=0,uiAcc=0,clock=0;
+  function frame(now){
+    const dt=Math.min(0.1,(now-last)/1000);last=now;clock+=dt;
+    stepSim(dt*S.speed);
+    const r=rig,p=S.L/S.cap,hW=Math.max(r.wMin,r.wMaxH*p),wy=r.base+0.005+hW;
+    r.water.scale.y=hW;r.wtop.position.y=wy+0.001;r.wtop.scale.setScalar(1+Math.sin(clock*3)*0.002);
+    // beam & pulses
+    const len=Math.max(0.05,r.beamTop-wy);
+    r.beam.scale.set(0.16*len+0.01,len,0.16*len+0.01);r.beam.position.y=r.beamTop-len/2;r.beam.rotation.x=0;
+    r.rings.forEach((m,i)=>{const k=(clock*0.9+i/3)%1;m.position.y=r.beamTop-len*k;const rad=Math.max(0.006,0.08*len*k+0.01);m.scale.set(rad,1,rad);m.material.opacity=0.7*(1-k);});
+    // float valve
+    const by=Math.min(r.iy-0.06,Math.max(wy,r.iy-0.42));r.ball.position.y=by;
+    const a=new T.Vector3(-r.R+0.12,r.iy,0),b=r.ball.position.clone();const d=b.clone().sub(a);
+    r.arm.position.copy(a).addScaledVector(d,0.5);r.arm.scale.set(1,d.length(),1);r.arm.quaternion.setFromUnitVectors(vY,d.normalize());
+    r.floatTag.anchor.position.set(b.x,b.y+0.08,b.z);
+    r.beamTag.anchor.position.set(r.px,(r.beamTop+wy)/2,r.pz);
+    const fall=Math.max(0.02,r.iy-0.03-wy);r.stream.visible=S.inR>0;r.stream.scale.y=fall;
+    // flow particles
+    [[r.dIn,S.inR],[r.dOut,S.outR]].forEach(([dr,q])=>{dr.off=(dr.off+dt*(0.08+q*0.03)/dr.len*3)%1;
+      dr.m.forEach((o,i)=>{o.visible=q>0;if(q>0){dr.curve.getPointAt((i/dr.m.length+dr.off)%1,o.position);}});});
+    r.led.visible=(clock%2)<0.12||S.inR>0&&(clock%0.5)<0.25;
+    // lid
+    lidT+=(lidGoal-lidT)*Math.min(1,dt*5);r.lid.position.set(lidT*0.27,0,lidT*0.06);r.lid.rotation.y=-lidT*1.1;
+    // camera tween
+    if(tw){tw.k=Math.min(1,tw.k+dt/1.1);const e=tw.k<.5?2*tw.k*tw.k:1-Math.pow(-2*tw.k+2,2)/2;
+      cam.position.lerpVectors(tw.from.p,tw.to.p,e);ctr.target.lerpVectors(tw.from.t,tw.to.t,e);if(tw.k>=1)tw=null;}
+    ctr.update();renderer.render(scene,cam);
+    // tags
+    const W=stage.clientWidth,H=stage.clientHeight;
+    tags.forEach(t=>{t.anchor.getWorldPosition(v3);v3.project(cam);const on=t.set.includes(view)&&v3.z<1&&Math.abs(v3.x)<1.05&&Math.abs(v3.y)<1.05;
+      t.el.style.visibility=on?'visible':'hidden';
+      if(on)t.el.style.transform=`translate(${((v3.x+1)/2*W).toFixed(1)}px,${((1-v3.y)/2*H).toFixed(1)}px) translate(-50%,calc(-100% - 14px))`;});
+    uiAcc+=dt;if(uiAcc>0.15){uiAcc=0;readout();}
+    requestAnimationFrame(frame);
+  }
+  build(S.cap);resize();applyView('all',true);
+  requestAnimationFrame(t=>{last=t;frame(t);});
+  api={build,applyView};
+}
+// controls
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet($('views'),b);api&&api.applyView(b.dataset.v);});
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.go;segSet($('views'),$('views').querySelector(`[data-v="${v}"]`));api&&api.applyView(v);stage.scrollIntoView({behavior:'smooth',block:'center'});}));
+$('sizes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;segSet($('sizes'),b);const p=S.L/S.cap;S.cap=+b.dataset.s;S.L=p*S.cap;
+  api&&api.build(S.cap);readout();});
+readout();
+if(document.readyState==='complete')boot();else addEventListener('load',boot);
+}
+</script>
+</body>
+</html>
