@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حل المكعب بنفسك</title>
+<meta name="claude:search" content="لعبة مكعب روبيك ثلاثي الأبعاد تحله بنفسك: اسحب على المكعب لتدوير الطبقات أو استخدم الأزرار ولوحة المفاتيح. فيها خلط عشوائي ومؤقت وعدّاد حركات وتراجع وتلميح ينفّذ حركة مساعدة، وتحفظ أفضل وقت. A playable 3D Rubik's cube puzzle game with timer, undo and hints.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141414,#f2f0ec);--soft:light-dark(#f1efea,#1f1d1a);--line:light-dark(#dedad2,#34302b);--mute:light-dark(#5d5a55,#aaa59c);--red:#d81e2c;--grn:#0d9b4a;--yel:#ffcf1a;--blu:#1f5ed8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,"Segoe UI",Tahoma,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;padding:14px max(16px,4vw) 10px}
+h1{font-size:clamp(24px,4.5vw,40px);line-height:1.05;margin:0;font-weight:800}
+.nums{display:flex;gap:22px}
+.nums div{text-align:center}
+.nums b{display:block;font-size:clamp(24px,4vw,34px);line-height:1;font-variant-numeric:tabular-nums;direction:ltr}
+.nums span{font-size:13px;color:var(--mute)}
+#best b{color:var(--red)}
+#stage{position:relative;flex:1;min-height:340px;background:radial-gradient(circle at 50% 45%,light-dark(#fbfaf7,#2a2724),light-dark(#e6e1d6,#0b0a09) 75%);touch-action:none;overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%}
+#badge{position:absolute;top:12px;inset-inline-start:12px;padding:6px 12px;border-radius:99px;font-weight:700;font-size:14px;background:var(--ink);color:var(--bg)}
+#badge.ok{background:var(--grn);color:#fff}
+#tip{position:absolute;bottom:12px;inset-inline:12px;text-align:center;font-size:14px;color:var(--mute);pointer-events:none}
+#win{position:absolute;inset:0;display:none;place-items:center;background:light-dark(#ffffffcc,#000000b0);text-align:center;padding:20px}
+#win.show{display:grid}
+#win h2{font-size:clamp(34px,7vw,56px);line-height:1.05;margin:0 0 8px;color:var(--grn)}
+#win p{margin:0 0 18px;font-size:18px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:12px max(16px,4vw);border-top:2px solid var(--line)}
+button{font:600 16px Rubik,sans-serif;min-height:46px;padding:0 16px;border-radius:12px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;flex:1 1 auto}
+button:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#scr{background:var(--red);border-color:var(--red);color:#fff}
+details{padding:0 max(16px,4vw) 14px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.pad{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pad div{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:12px;padding:6px 8px}
+.pad span{flex:1;font-size:15px}
+.pad button{flex:none;min-width:48px;padding:0 6px;min-height:44px;direction:ltr}
+.help{font-size:14px;color:var(--mute);margin:10px 0 0}
+kbd{font:600 13px Rubik,sans-serif;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+</style>
+</head>
+<body>
+<header>
+<h1>حل المكعب بنفسك</h1>
+<div class="nums">
+<div><b id="time">0:00.0</b><span>الوقت</span></div>
+<div><b id="count">0</b><span>الحركات</span></div>
+<div id="best"><b id="bestv">—</b><span>أفضل وقت</span></div>
+</div>
+</header>
+<section id="stage">
+<span id="badge">محلول ✓</span>
+<p id="tip">اسحب على المكعب لتدوير طبقة · اسحب خارج المكعب لتدوير المنظر</p>
+<div id="win"><div><h2>أحسنت!</h2><p id="winText"></p><button id="again">مكعب جديد</button></div></div>
+</section>
+<div class="bar">
+<button id="scr">خلط جديد</button>
+<button id="undo" disabled>تراجع</button>
+<button id="hint" disabled>تلميح</button>
+<button id="reset">إعادة ترتيب</button>
+</div>
+<details>
+<summary>أزرار الحركات</summary>
+<div class="pad" id="pad"></div>
+<p class="help">كل زر يدير الوجه 90°: ↻ مع عقارب الساعة كما تراه من أمام ذلك الوجه، و↺ عكسها. من لوحة المفاتيح: <kbd>U</kbd> <kbd>D</kbd> <kbd>R</kbd> <kbd>L</kbd> <kbd>F</kbd> <kbd>B</kbd> وللاتجاه المعاكس اضغط معها <kbd>Shift</kbd>، و<kbd>Ctrl</kbd>+<kbd>Z</kbd> للتراجع. التلميح ينفّذ عنك حركة واحدة تقرّبك من الحل.</p>
+</details>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const COL = {U:0xf4f4f0, D:0xffcf1a, R:0xd81e2c, L:0xff7a00, F:0x0d9b4a, B:0x1f5ed8};
+// face letter -> [axis, layer, angle sign of a clockwise turn]
+const AX = {U:['y',1,-1], D:['y',-1,1], E:['y',0,1], R:['x',1,-1], L:['x',-1,1], M:['x',0,1], F:['z',1,-1], B:['z',-1,1], S:['z',0,-1]};
+const LETTER = {x:{1:'R','-1':'L',0:'M'}, y:{1:'U','-1':'D',0:'E'}, z:{1:'F','-1':'B',0:'S'}};
+const inv = m => m[1]==='2' ? m : m[1]==="'" ? m[0] : m[0]+"'";
+
+// scene
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+camera.position.set(5.2, 4.6, 6.6);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(4, 8, 6); scene.add(sun);
+const root = new THREE.Group(); scene.add(root);
+const pivot = new THREE.Group(); root.add(pivot);
+const bodyGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+const bodyMat = new THREE.MeshStandardMaterial({color:0x111111, roughness:0.6});
+const stGeo = new THREE.PlaneGeometry(0.84, 0.84);
+const mats = {}; for (const k in COL) mats[k] = new THREE.MeshStandardMaterial({color:COL[k], roughness:0.35});
+const faces = [['R',[1,0,0]],['L',[-1,0,0]],['U',[0,1,0]],['D',[0,-1,0]],['F',[0,0,1]],['B',[0,0,-1]]];
+const cubies = [], stickers = [];
+for (let x=-1;x<=1;x++) for (let y=-1;y<=1;y++) for (let z=-1;z<=1;z++) {
+  const c = new THREE.Group(); c.position.set(x,y,z);
+  c.add(new THREE.Mesh(bodyGeo, bodyMat));
+  for (const [k,n] of faces) if ((n[0]&&n[0]===x)||(n[1]&&n[1]===y)||(n[2]&&n[2]===z)) {
+    const s = new THREE.Mesh(stGeo, mats[k]);
+    s.position.set(n[0]*0.495, n[1]*0.495, n[2]*0.495);
+    s.lookAt(n[0], n[1], n[2]); s.userData.k = k; c.add(s); stickers.push(s);
+  }
+  root.add(c); cubies.push(c);
+}
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w/h;
+  camera.fov = w < h ? 48 : 36; camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+
+// turning
+function begin(m){
+  const [ax, layer, dir] = AX[m[0]], n = m[1]==='2'?2:m[1]==="'"?-1:1;
+  pivot.rotation.set(0,0,0); pivot.updateMatrixWorld();
+  for (const c of cubies) if (Math.round(c.position[ax]) === layer) pivot.attach(c);
+  return {ax, ang: dir*n*Math.PI/2};
+}
+function finish(){
+  pivot.updateMatrixWorld();
+  for (const c of [...pivot.children]) {
+    root.attach(c); c.updateMatrix();
+    const e = c.matrix.elements; for (let i=0;i<16;i++) e[i] = Math.round(e[i]);
+    c.matrix.decompose(c.position, c.quaternion, c.scale);
+  }
+  pivot.rotation.set(0,0,0);
+}
+const queue = []; let cur = null;
+function turn(m, opt={}){ queue.push({m, ...opt}); }
+function step(now){
+  if (!cur && queue.length) { cur = queue.shift(); cur.p = begin(cur.m); cur.t0 = now; }
+  if (!cur) return;
+  const ms = cur.fast ? 40 : 170, k = Math.min(1, (now-cur.t0)/ms), e = 1-(1-k)**3;
+  pivot.rotation[cur.p.ax] = cur.p.ang*e;
+  if (k >= 1) { finish(); const done = cur; cur = null; afterTurn(done); }
+}
+const wd = new THREE.Vector3();
+function solved(){
+  const seen = {};
+  for (const s of stickers) {
+    s.getWorldDirection(wd);
+    const key = [wd.x,wd.y,wd.z].map(Math.round).join();
+    if (seen[key] && seen[key] !== s.userData.k) return false;
+    seen[key] = s.userData.k;
+  }
+  return true;
+}
+window.__solved = solved; window.__S = () => S;
+
+// game state
+let S = {hist:[], user:[], moves:0, elapsed:0, running:false, scrambled:false, helped:false, best:null};
+function afterTurn(t){
+  if (t.undo) S.hist.pop(); else S.hist.push(t.m);
+  if (t.user && !t.undo) S.user.push(t.m);
+  if (t.user || t.hint) {
+    S.moves++;
+    if (S.scrambled && !S.running && !S.done) S.running = true;
+  }
+  if (!queue.length && !cur && S.scrambled && S.running && solved()) win();
+  ui(); save();
+}
+function win(){
+  S.running = false; S.scrambled = false; S.done = true;
+  const t = S.elapsed;
+  let msg = `حليته في ${clock(t)} بـ ${S.moves} حركة.`;
+  if (S.helped) msg += ' (استعملت التلميح، فلا يُحسب كرقم قياسي)';
+  else if (S.best === null || t < S.best) { S.best = t; msg += ' هذا أفضل وقت لك!'; }
+  $('winText').textContent = msg; $('win').classList.add('show');
+}
+const clock = ms => { const s = ms/1000; return Math.floor(s/60)+':'+(s%60).toFixed(1).padStart(4,'0'); };
+function ui(){
+  const ok = solved();
+  $('badge').textContent = ok ? 'محلول ✓' : S.running ? 'الوقت يجري…' : S.scrambled ? 'مخلوط · ابدأ أول حركة' : 'مخلوط';
+  $('badge').className = ok ? 'ok' : '';
+  $('count').textContent = S.moves;
+  $('time').textContent = clock(S.elapsed);
+  $('bestv').textContent = S.best === null ? '—' : clock(S.best);
+  $('undo').disabled = !S.user.length;
+  $('hint').disabled = !ready || ok;
+}
+
+// buttons
+function scrambleList(n){
+  const F = 'URFDLB', out = []; let last = '';
+  while (out.length < n) { const f = F[Math.random()*6|0]; if (f === last) continue; out.push(f + ['',"'",'2'][Math.random()*3|0]); last = f; }
+  return out;
+}
+function fresh(){ Object.assign(S, {user:[], moves:0, elapsed:0, running:false, helped:false, done:false}); $('win').classList.remove('show'); plan = null; $('tip').textContent = 'اسحب على المكعب لتدوير طبقة · اسحب خارج المكعب لتدوير المنظر'; }
+$('scr').onclick = $('again').onclick = () => {
+  if (cur || queue.length) return;
+  fresh(); for (const m of scrambleList(22)) turn(m, {fast:true});
+  S.scrambled = true; ui();
+};
+$('reset').onclick = () => {
+  if (cur || queue.length) return;
+  fresh(); S.scrambled = false;
+  for (const m of [...S.hist].reverse()) turn(inv(m), {fast:true, undo:true});
+  ui();
+};
+$('undo').onclick = () => {
+  if (cur || queue.length || !S.user.length) return;
+  turn(inv(S.user.pop()), {user:true, undo:true});
+};
+let ready = false;
+let plan = null; // {at: hist length when computed, moves: [...]}
+$('hint').onclick = () => {
+  if (cur || queue.length || !ready) return;
+  if (!plan || plan.at !== S.hist.length || !plan.moves.length) {
+    const c = new Cube(); c.move(S.hist.join(' '));
+    plan = {at: S.hist.length, moves: c.solve().trim().split(/\s+/).filter(Boolean)};
+  }
+  const m = plan.moves.shift();
+  if (!m) return;
+  plan.at++;
+  S.helped = true;
+  $('tip').textContent = `التلميح: ${m} · باقي ${plan.moves.length} حركة للحل إن اتبعت التلميحات`;
+  turn(m, {hint:true});
+};
+const names = [['U','الوجه العلوي'],['D','الوجه السفلي'],['R','الوجه الأيمن'],['L','الوجه الأيسر'],['F','الوجه الأمامي'],['B','الوجه الخلفي']];
+$('pad').innerHTML = names.map(([f,n]) => `<div><span>${n}</span><button data-m="${f}" aria-label="${n} مع عقارب الساعة">${f} ↻</button><button data-m="${f}'" aria-label="${n} عكس عقارب الساعة">${f}' ↺</button></div>`).join('');
+$('pad').onclick = e => { const m = e.target.closest('button')?.dataset.m; if (m && !S.done) userTurn(m); };
+function userTurn(m){ if (queue.length < 3) { S.user.length > 300 && S.user.shift(); turn(m, {user:true}); } }
+addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea')) return;
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z') { e.preventDefault(); $('undo').click(); return; }
+  if (e.ctrlKey||e.metaKey||e.altKey) return;
+  const f = e.key.toUpperCase();
+  if ('UDRLFBMES'.includes(f) && f.length===1 && !S.done) userTurn(f + (e.shiftKey ? "'" : ''));
+});
+
+// drag on the cube to turn a layer
+const ray = new THREE.Raycaster(), v2 = new THREE.Vector2();
+let drag = null;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => {
+  const r = el.getBoundingClientRect();
+  v2.set((e.clientX-r.left)/r.width*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(v2, camera);
+  const hit = ray.intersectObjects(root.children, true)[0];
+  if (!hit) return;
+  controls.enabled = false;
+  if (S.done) return;
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const nv = [n.x,n.y,n.z].map(Math.round);
+  let cub = hit.object; while (cub.parent !== root && cub.parent !== pivot) cub = cub.parent;
+  drag = {x:e.clientX, y:e.clientY, n:nv, p:hit.point.clone(), pos:cub.position.clone()};
+});
+el.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX-drag.x, dy = e.clientY-drag.y;
+  if (Math.hypot(dx,dy) < 14) return;
+  const r = el.getBoundingClientRect(), a0 = drag.p.clone().project(camera);
+  let best = null;
+  for (let i=0;i<3;i++) {
+    if (drag.n[i]) continue;
+    const t = [0,0,0]; t[i] = 1;
+    const a1 = drag.p.clone().add(new THREE.Vector3(...t).multiplyScalar(0.5)).project(camera);
+    let sx = (a1.x-a0.x)*r.width, sy = -(a1.y-a0.y)*r.height; const L = Math.hypot(sx,sy) || 1; sx/=L; sy/=L;
+    const dot = (dx*sx+dy*sy)/Math.hypot(dx,dy);
+    if (!best || Math.abs(dot) > Math.abs(best.dot)) best = {i, dot};
+  }
+  const d = [0,0,0]; d[best.i] = Math.sign(best.dot);
+  const nn = drag.n, a = [nn[1]*d[2]-nn[2]*d[1], nn[2]*d[0]-nn[0]*d[2], nn[0]*d[1]-nn[1]*d[0]];
+  const ai = a.findIndex(v => v), ax = 'xyz'[ai], layer = Math.round(drag.pos[ax]);
+  const f = LETTER[ax][layer];
+  userTurn(Math.sign(a[ai]) === AX[f][2] ? f : f+"'");
+  drag = null;
+});
+const up = () => { drag = null; controls.enabled = true; };
+el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+// created after our listener so a press on the cube can switch it off first
+const controls = new THREE.OrbitControls(camera, el);
+controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true;
+
+// remember the cube between visits (this browser only)
+function save(){
+  const d = {...S}; delete d.done;
+  window.claude?.hot?.snapshot(() => d);
+  try { localStorage.setItem('cube3', JSON.stringify(d)); } catch {}
+}
+function start(d){
+  if (!d.hist) try { d = JSON.parse(localStorage.getItem('cube3')) || {}; } catch { d = {}; }
+  if (Array.isArray(d.hist)) {
+    for (const m of d.hist) if (AX[m[0]]) { const p = begin(m); pivot.rotation[p.ax] = p.ang; finish(); }
+    Object.assign(S, d, {running:false});
+    if (d.running) S.running = true;
+  }
+  ui();
+  setTimeout(() => { Cube.initSolver(); ready = true; ui(); }, 700);
+}
+let last = 0, tick = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  if (S.running) { S.elapsed += Math.min(100, now-last); if (now-tick > 100) { $('time').textContent = clock(S.elapsed); tick = now; } }
+  last = now;
+  step(now); controls.update(); renderer.render(scene, camera);
+}
+requestAnimationFrame(t => { last = t; loop(t); });
+setInterval(() => S.running && save(), 3000);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
