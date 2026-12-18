@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اختبار حل المكعب</title>
+<meta name="claude:search" content="مكعب روبيك ثلاثي الأبعاد يُخلط ثم يُحل تلقائياً بخوارزمية Kociemba، مع قياس زمن التفكير بالمللي ثانية وعدد الحركات وزمن التنفيذ. يمكن تدوير المكعب بالسحب واختيار سرعة التنفيذ وتشغيل اختبار على 100 مكعب عشوائي. A 3D Rubik's cube solver speed test.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121110);--ink:light-dark(#141414,#f2f0ec);--soft:light-dark(#f1efea,#1d1b19);--line:light-dark(#dedad2,#34302b);--mute:light-dark(#5d5a55,#aaa59c);--red:#d81e2c;--grn:#0d9b4a;--yel:#ffcf1a;--blu:#1f5ed8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;padding:18px max(16px,4vw) 8px}
+h1{font-size:clamp(28px,5vw,44px);line-height:1.05;margin:0;font-weight:800}
+header p{margin:0;color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0;max-width:1240px;margin:0 auto}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{position:relative;height:min(62vh,560px);min-height:320px;background:radial-gradient(circle at 50% 42%,light-dark(#fbfaf7,#2a2724),light-dark(#e9e5dc,#0c0b0a) 72%);border-radius:0 0 0 0;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%;cursor:grab}
+#badge{position:absolute;top:14px;inset-inline-start:14px;padding:6px 12px;border-radius:99px;font-weight:700;font-size:14px;background:var(--ink);color:var(--bg)}
+#badge.ok{background:var(--grn);color:#fff}
+#clock{position:absolute;bottom:12px;inset-inline-end:16px;font:800 clamp(30px,6vw,52px)/1 Rubik,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink);opacity:.9}
+#hint{position:absolute;bottom:16px;inset-inline-start:16px;font-size:13px;color:var(--mute)}
+aside{padding:20px max(16px,3vw);display:flex;flex-direction:column;gap:18px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font:600 16px Rubik,sans-serif;min-height:46px;padding:0 20px;border-radius:12px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--blu);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+#solve{background:var(--red);border-color:var(--red);color:#fff;flex:1}
+#scr{flex:1}
+.seg{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;border:0;border-radius:0;min-height:42px;padding:0 8px;font-size:15px;background:transparent}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+label.t{font-size:14px;color:var(--mute);display:block;margin-bottom:6px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px;background:var(--line);border:2px solid var(--line);border-radius:14px;overflow:hidden}
+.stats div{background:var(--bg);padding:12px 14px}
+.stats b{display:block;direction:ltr;text-align:right;font-size:clamp(26px,4vw,34px);line-height:1.1;font-variant-numeric:tabular-nums}
+.stats b.hot{color:var(--red)}
+.stats span{font-size:14px;color:var(--mute)}
+#moves{display:flex;flex-wrap:wrap;gap:6px;direction:ltr;min-height:36px}
+#moves i{font:600 15px/1 Rubik,sans-serif;font-style:normal;padding:8px 9px;border-radius:8px;background:var(--soft)}
+#moves i.on{background:var(--yel);color:#141414}
+#moves i.done{opacity:.45}
+.note{font-size:14px;color:var(--mute);margin:0}
+#bench{display:none;background:var(--soft);border-radius:14px;padding:14px 16px}
+#bench h2{font-size:17px;margin:0 0 8px}
+.bar{display:flex;align-items:center;gap:10px;font-size:14px;margin:6px 0}
+.bar span{width:64px;flex:none}
+.bar div{height:14px;background:var(--red);border-radius:4px}
+.bar em{font-style:normal;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<h1>اختبار حل المكعب</h1>
+<p>اخلط المكعب، ثم اضغط «حل» وشاهد كم يحتاج من وقت.</p>
+</header>
+<main>
+<section id="stage">
+<span id="badge">جاري تجهيز جداول الحل…</span>
+<span id="hint">اسحب لتدوير المكعب</span>
+<span id="clock" dir="ltr">0.00s</span>
+</section>
+<aside>
+<div class="row">
+<button id="scr" disabled>خلط عشوائي</button>
+<button id="solve" disabled>حل بأقصى سرعة</button>
+</div>
+<div>
+<label class="t" id="spdl">سرعة تنفيذ الحركات</label>
+<div class="seg" id="spd" role="group" aria-labelledby="spdl">
+<button data-ms="450">بطيء</button>
+<button data-ms="180">عادي</button>
+<button data-ms="70">سريع</button>
+<button data-ms="0" aria-pressed="true">أقصى سرعة</button>
+</div>
+</div>
+<div class="stats">
+<div><b class="hot" id="sThink">—</b><span>وقت التفكير (إيجاد الحل)</span></div>
+<div><b id="sMoves">—</b><span>عدد الحركات</span></div>
+<div><b id="sExec">—</b><span>وقت تنفيذ الحركات</span></div>
+<div><b id="sInit">—</b><span>تجهيز الجداول (مرة واحدة)</span></div>
+</div>
+<div>
+<label class="t">الحل</label>
+<div id="moves"></div>
+</div>
+<div class="row"><button id="b100" disabled>اختبار 100 مكعب عشوائي</button></div>
+<div id="bench"></div>
+<p class="note">الحل بخوارزمية Kociemba ذات المرحلتين (مكتبة cubejs). «أقصى سرعة» تنفّذ حركة واحدة في كل إطار رسم للشاشة.</p>
+</aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/cube.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cubejs@1.3.2/lib/solve.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const stage = $('stage');
+const COL = {U:0xf4f4f0, D:0xffcf1a, R:0xd81e2c, L:0xff7a00, F:0x0d9b4a, B:0x1f5ed8};
+
+// scene
+const renderer = new THREE.WebGLRenderer({antialias:true, alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+camera.position.set(5.2, 4.6, 6.6);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enablePan = false; controls.enableZoom = false; controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(4, 8, 6); scene.add(sun);
+
+const root = new THREE.Group(); scene.add(root);
+const pivot = new THREE.Group(); root.add(pivot);
+const bodyGeo = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+const bodyMat = new THREE.MeshStandardMaterial({color:0x111111, roughness:0.6});
+const stGeo = new THREE.PlaneGeometry(0.84, 0.84);
+const mats = {}; for (const k in COL) mats[k] = new THREE.MeshStandardMaterial({color:COL[k], roughness:0.35});
+const faces = [['R',[1,0,0]],['L',[-1,0,0]],['U',[0,1,0]],['D',[0,-1,0]],['F',[0,0,1]],['B',[0,0,-1]]];
+const cubies = [], stickers = [];
+for (let x=-1;x<=1;x++) for (let y=-1;y<=1;y++) for (let z=-1;z<=1;z++) {
+  const c = new THREE.Group(); c.position.set(x,y,z);
+  c.add(new THREE.Mesh(bodyGeo, bodyMat));
+  for (const [k,n] of faces) {
+    if ((n[0]&&n[0]===x)||(n[1]&&n[1]===y)||(n[2]&&n[2]===z)) {
+      const s = new THREE.Mesh(stGeo, mats[k]);
+      s.position.set(n[0]*0.495, n[1]*0.495, n[2]*0.495);
+      s.lookAt(n[0], n[1], n[2]);
+      s.userData.k = k; c.add(s); stickers.push(s);
+    }
+  }
+  root.add(c); cubies.push(c);
+}
+
+function resize(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w/h;
+  camera.fov = w < h ? 46 : 36; camera.updateProjectionMatrix();
+}
+const ro = new ResizeObserver(resize); ro.observe(stage); resize();
+
+// moves
+const AX = {U:['y',1,-1], D:['y',-1,1], R:['x',1,-1], L:['x',-1,1], F:['z',1,-1], B:['z',-1,1]};
+const m4 = new THREE.Matrix4();
+let anim = null;
+function parse(m){ const [ax,layer,dir] = AX[m[0]]; const n = m[1]==='2'?2:m[1]==="'"?-1:1; return {ax, layer, ang: dir*n*Math.PI/2}; }
+function begin(m){
+  const p = parse(m);
+  pivot.rotation.set(0,0,0); pivot.updateMatrixWorld();
+  for (const c of cubies) if (Math.round(c.position[p.ax]) === p.layer) pivot.attach(c);
+  return p;
+}
+function finish(){
+  pivot.updateMatrixWorld();
+  for (const c of [...pivot.children]) {
+    root.attach(c); c.updateMatrix();
+    const e = c.matrix.elements; for (let i=0;i<16;i++) e[i] = Math.round(e[i]);
+    c.matrix.decompose(c.position, c.quaternion, c.scale);
+  }
+  pivot.rotation.set(0,0,0);
+}
+function instant(m){ const p = begin(m); pivot.rotation[p.ax] = p.ang; finish(); }
+// play a list of moves; ms per move (0 = one per frame)
+function play(list, ms, onStep){
+  return new Promise(done => {
+    let i = -1, p = null, t0 = 0;
+    const next = now => {
+      i++; if (i >= list.length) { anim = null; done(); return; }
+      onStep && onStep(i); p = begin(list[i]); t0 = now;
+      if (!ms) { pivot.rotation[p.ax] = p.ang; finish(); applied.push(list[i]); }
+    };
+    anim = now => {
+      if (!ms) { next(now); return; }
+      if (p === null) next(now);
+      const k = Math.min(1, (now - t0)/ms), e = k<.5 ? 2*k*k : 1-((-2*k+2)**2)/2;
+      pivot.rotation[p.ax] = p.ang*e;
+      if (k >= 1) { finish(); applied.push(list[i]); next(now); }
+    };
+  });
+}
+const wd = new THREE.Vector3();
+function solvedVisual(){
+  const seen = {};
+  for (const s of stickers) {
+    s.getWorldDirection(wd);
+    const key = [wd.x,wd.y,wd.z].map(Math.round).join();
+    if (seen[key] && seen[key] !== s.userData.k) return false;
+    seen[key] = s.userData.k;
+  }
+  return true;
+}
+window.__solvedVisual = solvedVisual;
+
+// UI state
+let ready = false, busy = false, applied = [], speed = 0, clockT0 = 0, clockOn = false;
+const btns = ['scr','solve','b100'].map($);
+function lock(b){ busy = b; for (const x of btns) x.disabled = b || !ready; }
+function badge(){ const ok = solvedVisual(); $('badge').textContent = ok ? 'محلول ✓' : 'مخلوط'; $('badge').className = ok ? 'ok' : ''; }
+const fmt = ms => ms < 1 ? ms.toFixed(2)+' ms' : ms < 1000 ? ms.toFixed(1)+' ms' : (ms/1000).toFixed(2)+' s';
+
+for (const b of $('spd').children) b.onclick = () => {
+  for (const x of $('spd').children) x.setAttribute('aria-pressed', x===b);
+  speed = +b.dataset.ms; save();
+};
+
+function randomScramble(n){
+  const F = 'URFDLB', S = ['', "'", '2'], out = []; let last = '';
+  while (out.length < n) {
+    const f = F[Math.random()*6|0];
+    if (f === last || (AX[f][0] === AX[last]?.[0] && out.length && AX[out.at(-2)?.[0]]?.[0] === AX[f][0])) continue;
+    out.push(f + S[Math.random()*3|0]); last = f;
+  }
+  return out;
+}
+function showMoves(list){ $('moves').innerHTML = list.map(m => `<i>${m}</i>`).join(''); }
+function mark(i){ const el = $('moves').children; for (let j=0;j<el.length;j++) el[j].className = j<i?'done':j===i?'on':''; }
+
+$('scr').onclick = async () => {
+  lock(true);
+  const s = randomScramble(25);
+  $('moves').innerHTML = ''; $('clock').textContent = '0.00s'; $('sThink').textContent = $('sMoves').textContent = $('sExec').textContent = '—';
+  $('badge').textContent = 'يخلط…'; $('badge').className = '';
+  await play(s, 45);
+  badge(); save(); lock(false);
+};
+
+$('solve').onclick = async () => {
+  lock(true);
+  const st = new Cube(); st.move(applied.join(' '));
+  const t = performance.now();
+  const sol = st.isSolved() ? '' : st.solve();
+  const think = performance.now() - t;
+  const list = sol.trim() ? sol.trim().split(/\s+/) : [];
+  $('sThink').textContent = fmt(think);
+  $('sMoves').textContent = list.length;
+  showMoves(list);
+  $('badge').textContent = 'يحل…';
+  clockT0 = performance.now(); clockOn = true;
+  await play(list, speed, mark);
+  clockOn = false;
+  const exec = performance.now() - clockT0;
+  $('clock').textContent = (exec/1000).toFixed(2)+'s';
+  $('sExec').textContent = fmt(exec);
+  mark(list.length);
+  applied = []; badge(); save(); lock(false);
+};
+
+$('b100').onclick = () => {
+  lock(true);
+  const N = 100, times = [], lens = [], box = $('bench');
+  box.style.display = 'block';
+  const step = () => {
+    for (let j=0; j<5 && times.length<N; j++) {
+      const c = Cube.random(), t = performance.now(), s = c.solve();
+      times.push(performance.now()-t); lens.push(s.split(' ').length);
+    }
+    box.innerHTML = `<h2>جاري الاختبار… ${times.length} / ${N}</h2>`;
+    if (times.length < N) { setTimeout(step, 0); return; }
+    const sorted = [...times].sort((a,b)=>a-b), avg = times.reduce((a,b)=>a+b)/N;
+    const rows = [['الأسرع', sorted[0]], ['الوسيط', sorted[N/2]], ['المتوسط', avg], ['الأبطأ', sorted[N-1]]];
+    const max = sorted[N-1];
+    box.innerHTML = `<h2>${N} مكعب عشوائي: متوسط ${fmt(avg)} للتفكير، ${(lens.reduce((a,b)=>a+b)/N).toFixed(1)} حركة في المتوسط</h2>` +
+      rows.map(([n,v]) => `<div class="bar"><span>${n}</span><div style="width:${Math.max(2, v/max*70)}%"></div><em>${fmt(v)}</em></div>`).join('') +
+      `<p class="note">أطول حل: ${Math.max(...lens)} حركة. كل الحلول تُحسب على جهازك أنت.</p>`;
+    lock(false);
+  };
+  setTimeout(step, 30);
+};
+
+// keep the cube's state across page reloads
+function save(){ window.claude?.hot?.snapshot(() => ({applied, speed})); }
+function start(d){
+  if (Array.isArray(d.applied)) { for (const m of d.applied) if (AX[m[0]]) instant(m); applied = d.applied.slice(); }
+  if (typeof d.speed === 'number') { const b = [...$('spd').children].find(x => +x.dataset.ms === d.speed); b && b.click(); }
+  badge(); $('badge').textContent = 'جاري تجهيز جداول الحل…';
+  setTimeout(() => {
+    const t = performance.now(); Cube.initSolver();
+    $('sInit').textContent = fmt(performance.now()-t);
+    ready = true; lock(false); badge();
+  }, 60);
+}
+
+function loop(now){
+  requestAnimationFrame(loop);
+  if (anim) anim(now);
+  if (clockOn) $('clock').textContent = ((now-clockT0)/1000).toFixed(2)+'s';
+  controls.update(); renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
